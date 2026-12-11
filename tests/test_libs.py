@@ -1,8 +1,11 @@
 """Every case in expected.json, every validator: ok, normalized and error must all match."""
 
 import json
+import io
 import os
+import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -76,6 +79,10 @@ def test_html5_sanitizes_before_matching():
     assert libs.check_html5(" user@example.com") == {"ok": False, "error": "does not match the HTML email pattern"}
 
 
+def test_html5_sanitizes_form_feed_at_edges():
+    assert libs.check_html5("\fuser@example.com\f") == {"ok": True, "normalized": "user@example.com"}
+
+
 def test_error_is_first_line_at_most_200_chars():
     assert libs.first_line("a\nb") == "a"
     assert libs.first_line("x" * 300) == "x" * 200
@@ -88,3 +95,28 @@ def test_cache_dir(monkeypatch, tmp_path):
     monkeypatch.delenv("XDG_CACHE_HOME")
     monkeypatch.setenv("HOME", str(tmp_path))
     assert libs.cache_dir() == tmp_path / ".cache" / "email-twinread" / "node"
+
+
+@pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        ("timeout", "npm install timed out after 120 seconds"),
+        ("start", "npm install could not start: unavailable"),
+        ("exit", "npm install exited with code 7"),
+    ],
+)
+def test_install_js_failures_use_error_prefix(monkeypatch, tmp_path, failure, message):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setattr(libs.shutil, "which", lambda name: "/fake/npm")
+
+    def failing_npm(*args, **kwargs):
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired("npm", 120)
+        if failure == "start":
+            raise OSError("unavailable")
+        return SimpleNamespace(stdout="npm failed\n", returncode=7)
+
+    monkeypatch.setattr(libs.subprocess, "run", failing_npm)
+    log = io.StringIO()
+    assert libs.install_js(log) is False
+    assert log.getvalue().endswith(f"email-twinread: error: --install-js failed: {message}\n")

@@ -69,6 +69,31 @@ def test_notes_in_table_order_and_last_at_sign():
     assert note_codes("a@b.c") == ["one_letter_tld"]
 
 
+def test_unclosed_quote_still_marks_quoted_local():
+    assert note_codes('"john@example.com') == ["quoted_local"]
+
+
+def test_unclosed_domain_literal_still_marks_domain_literal():
+    assert note_codes("user@[192.0.2.10") == ["domain_literal"]
+
+
+def test_ip_domain_requires_ascii_digits():
+    assert note_codes("user@１２３.１２３.１２３.１２３") == ["non_ascii"]
+
+
+def test_ip_domain_rejects_trailing_newline():
+    assert note_codes("user@123.123.123.123\n") == ["whitespace"]
+
+
+def test_empty_tld_is_not_one_letter_tld():
+    assert note_codes("user@example.") == []
+
+
+def test_case_changed_normalization_is_reported_against_raw_input():
+    entry = compare_input("USER@EXAMPLE.COM", {"html5": {"ok": True, "normalized": "user@example.com"}})
+    assert entry["normalized"] == {"html5": "user@example.com"}
+
+
 @pytest.mark.parametrize("dot", ["。", "．", "｡"])
 def test_fullwidth_dots_separate_domain_labels(dot):
     # IDNA (UTS #46) maps these to "."; email-validator, pydantic and joi accept user@example。com
@@ -106,6 +131,13 @@ def test_patterns_group_sort_and_examples():
     assert patterns([_entry("s", ["a"], [])]) == []
 
 
+def test_patterns_respects_custom_example_limit():
+    entries = [_entry("first", ["a"], ["b"]), _entry("second", ["a"], ["b"])]
+    assert patterns(entries, max_examples=1) == [
+        {"accepted": ["a"], "rejected": ["b"], "count": 2, "examples": ["first"]}
+    ]
+
+
 def test_build_report_summary():
     r = build_report("9", [], ["a", "b"], [{"zod": OK, "joi": rej()}, {"zod": OK, "joi": OK}])
     assert r["tool"] == "email-twinread" and r["version"] == "9"
@@ -122,6 +154,9 @@ def test_build_report_summary():
         ("user​@example.com", '"user\\u200b@example.com"'),
         ('"a\\b"@x.com\t', '"\\"a\\\\b\\"@x.com\\u0009"'),
         ("aé@x.com", "aé@x.com"),
+        ("user\u2028@example.com", '"user\\u2028@example.com"'),
+        ("user\u2029@example.com", '"user\\u2029@example.com"'),
+        ("user\U000e0001@example.com", '"user\\U000e0001@example.com"'),
     ],
 )
 def test_display(raw, shown):

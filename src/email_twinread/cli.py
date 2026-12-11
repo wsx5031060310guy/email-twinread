@@ -3,6 +3,7 @@
 import argparse
 import io
 import json
+import re
 import sys
 
 from . import __version__
@@ -26,23 +27,21 @@ def _parser():
     p = _Parser(
         prog="email-twinread",
         description="Check email addresses with several validators and list which accept and which reject them.",
+        epilog="Pass ADDRESS, --file PATH, or --install-js. Exit code 0 includes addresses rejected by every validator. With fewer than 2 validators, no comparison is made (exit code 2).",
     )
-    p.add_argument("addresses", nargs="*", metavar="ADDRESS")
+    p.add_argument("addresses", nargs="*", metavar="ADDRESS", help="email addresses to compare (or use --file)")
     p.add_argument("--file", metavar="PATH", help="one address per line; - reads stdin")
-    p.add_argument("--libs", metavar="LIST", help="comma-separated validators to run: " + ",".join(LIBS))
-    p.add_argument("--json", action="store_true", help="print the report as JSON")
-    p.add_argument("--install-js", action="store_true", help="install the Node validators into the cache folder")
-    p.add_argument("--version", action="version", version=f"email-twinread {__version__}")
+    p.add_argument("--libs", metavar="LIST", help="comma-separated validators to run (at least two; empty is an error): " + ",".join(LIBS))
+    p.add_argument("--json", action="store_true", help="print the report as JSON (summary.exit_code records the result)")
+    p.add_argument("--install-js", action="store_true", help="install Node validators (requires npm) into the cache folder; failure exits 3")
+    p.add_argument("--version", action="version", version=f"email-twinread {__version__}", help="show email-twinread version and exit")
     return p
 
 
 def _split_lines(text):
-    out = []
-    for line in text.split("\n"):
-        line = line.rstrip("\r\n")
-        if line:
-            out.append(line)
-    return out
+    # CRs that run up to an LF are data, not line endings (e.g. "address\r\r\n"
+    # keeps one CR, "address\r\r\r\n" keeps two); only the final CRLF/LF is removed.
+    return [line for line in re.split(r"\r\n|\n|\r(?!\r*\n)", text) if line]
 
 
 def read_file(path):
@@ -65,11 +64,11 @@ def parse_libs(value):
     if value is None:
         return None
     names = [n.strip() for n in value.split(",") if n.strip()]
+    if not names:
+        raise UsageError("--libs is empty")
     unknown = [n for n in names if n not in LIBS]
-    if unknown or not names:
-        raise UsageError(
-            f"unknown validator in --libs: {', '.join(unknown) or value!r} (choose from {', '.join(LIBS)})"
-        )
+    if unknown:
+        raise UsageError(f"unknown validator in --libs: {', '.join(unknown)} (known: {', '.join(LIBS)})")
     return names
 
 
@@ -152,19 +151,22 @@ def main(argv=None):
     available = sum(lib["status"] == "ok" for lib in libraries)
     if available < 2:
         report = build_report(__version__, libraries, [], [])
+        report["summary"]["exit_code"] = EXIT_TOO_FEW
         if args.json:
             print(json.dumps(report, ensure_ascii=False, indent=2))
         else:
             print("\n".join(header_lines(report)))
-        print("email-twinread: error: fewer than 2 validators are available, nothing to compare", file=sys.stderr)
+            print(f"{available} validator(s) available; at least 2 are needed to compare.")
         return EXIT_TOO_FEW
 
     report = build_report(__version__, libraries, addresses, results)
+    exit_code = EXIT_DIFFER if report["summary"]["differ"] else EXIT_SAME
+    report["summary"]["exit_code"] = exit_code
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
         sys.stdout.write(render_text(report))
-    return EXIT_DIFFER if report["summary"]["differ"] else EXIT_SAME
+    return exit_code
 
 
 if __name__ == "__main__":

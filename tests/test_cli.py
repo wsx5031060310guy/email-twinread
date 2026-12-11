@@ -137,6 +137,26 @@ def test_checked_by_line_lists_versions(capsys):
     assert "zod 4.6.7" in line
 
 
+def test_help_explains_optional_inputs_and_version(capsys):
+    code, out, err = run(capsys, "--help")
+    assert code == 0 and err == ""
+    assert "[ADDRESS ...]" in out
+    assert "email addresses to compare (or use --file)" in out
+    assert "at least two" in out
+    assert "requires npm" in out
+    assert "--version" in out
+    assert "show email-twinread version and exit" in out
+    assert "Pass ADDRESS, --file PATH, or --install-js" in out
+    assert "summary.exit_code" in out
+    assert "fewer than 2 validators" in out
+
+
+def test_version_prints_package_version(capsys):
+    code, out, err = run(capsys, "--version")
+    assert code == 0 and err == ""
+    assert out == f"email-twinread {__version__}\n"
+
+
 def test_exit_0_when_all_same(capsys):
     code, out, _ = run(capsys, "user@example.com", "user@example..com")
     require_all_libs(out)
@@ -149,8 +169,40 @@ def test_exit_0_when_all_same(capsys):
 def test_exit_2_when_fewer_than_two_validators(capsys):
     code, out, err = run(capsys, "--libs", "html5", "a..b@example.com")
     assert code == 2
-    assert "fewer than 2 validators" in err
+    assert err == ""
+    assert out.endswith("1 validator(s) available; at least 2 are needed to compare.\n")
     assert "DIFF" not in out and "SAME" not in out
+
+
+def test_json_summary_records_actual_exit_code(capsys):
+    for address, expected in (("user@example.com", 0), ("a..b@example.com", 1)):
+        code, out, err = run(capsys, "--json", "--libs", "email-validator,html5", address)
+        assert err == ""
+        assert code == expected
+        assert json.loads(out)["summary"] == {"inputs": 1, "differ": expected, "exit_code": expected}
+
+    code, out, err = run(capsys, "--json", "--libs", "html5", "a..b@example.com")
+    assert code == 2 and err == ""
+    report = json.loads(out)
+    assert report["summary"] == {"inputs": 0, "differ": 0, "exit_code": 2}
+    assert report["inputs"] == []
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("", "--libs is empty"),
+        (" ,  ", "--libs is empty"),
+        ("zod,NoPe", "unknown validator in --libs: NoPe (known: "),
+        ("null", "unknown validator in --libs: null (known: "),
+    ],
+)
+def test_libs_errors_name_bad_value_and_known_validators(capsys, value, message):
+    code, out, err = run(capsys, "--libs", value, "user@example.com")
+    assert code == 3 and out == ""
+    assert err.startswith(f"email-twinread: error: {message}")
+    if "known:" in message:
+        assert err.endswith("email-validator, pydantic, django, validator, zod, yup, joi, html5)\n")
 
 
 @pytest.mark.parametrize(
@@ -191,6 +243,12 @@ def test_libs_runs_only_the_selected(capsys):
 def test_json_structure(capsys):
     code, out, _ = run(capsys, "--json", "a..b@example.com", " user@example.com ", "user@example..com")
     report = json.loads(out)
+    unavailable = [lib for lib in report["libraries"] if lib["status"] != "ok"]
+    if unavailable:
+        reason = ", ".join(f"{lib['name']}: {lib['reason']}" for lib in unavailable)
+        if os.environ.get("CI"):
+            pytest.fail(f"validators unavailable on CI: {reason}")
+        pytest.skip(f"validators unavailable: {reason}")
     assert [lib["status"] for lib in report["libraries"]] == ["ok"] * 8 or pytest.fail(report["libraries"])
     assert code == 1
     assert report["tool"] == "email-twinread"
@@ -231,7 +289,7 @@ def test_json_structure(capsys):
             "examples": [" user@example.com "],
         },
     ]
-    assert report["summary"] == {"inputs": 3, "differ": 2}
+    assert report["summary"] == {"inputs": 3, "differ": 2, "exit_code": 1}
 
 
 def test_file_from_stdin_keeps_whitespace(capsys, monkeypatch):
@@ -262,6 +320,40 @@ def test_file_path(capsys, tmp_path):
     assert out.endswith("1 of 2 inputs checked differently.\n")
 
 
+def test_crlf_file_preserves_carriage_return_in_address(capsys, tmp_path):
+    path = tmp_path / "list.txt"
+    path.write_bytes(b"user@example.com\r\r\n")
+    code, out, err = run(capsys, "--json", "--libs", "email-validator,html5", "--file", str(path))
+    report = json.loads(out)
+    assert err == ""
+    assert code == 1
+    assert report["inputs"][0]["input"] == "user@example.com\r"
+    assert report["inputs"][0]["accepted"] == ["html5"]
+    assert report["inputs"][0]["rejected"] == ["email-validator"]
+    assert report["inputs"][0]["normalized"] == {"html5": "user@example.com"}
+
+
+def test_cr_only_file_reads_each_address(capsys, tmp_path):
+    path = tmp_path / "list.txt"
+    path.write_bytes(b"first@example.com\rsecond@example.com\r")
+    code, out, err = run(capsys, "--json", "--libs", "email-validator,html5", "--file", str(path))
+    report = json.loads(out)
+    assert code == 0 and err == ""
+    assert [entry["input"] for entry in report["inputs"]] == ["first@example.com", "second@example.com"]
+    assert [entry["accepted"] for entry in report["inputs"]] == [["email-validator", "html5"]] * 2
+    assert report["summary"] == {"inputs": 2, "differ": 0, "exit_code": 0}
+
+
+def test_cr_run_before_crlf_is_kept_as_data(capsys, tmp_path):
+    path = tmp_path / "list.txt"
+    path.write_bytes(b"user@example.com\r\r\r\nsecond@example.com\r")
+    code, out, err = run(capsys, "--json", "--libs", "email-validator,html5", "--file", str(path))
+    report = json.loads(out)
+    assert err == ""
+    assert [entry["input"] for entry in report["inputs"]] == ["user@example.com\r\r", "second@example.com"]
+    assert report["summary"]["inputs"] == 2
+
+
 def test_install_js_failure_leaves_stdout_empty(capsys, monkeypatch):
     monkeypatch.setenv("PATH", "")
     code, out, err = run(capsys, "--install-js", "user@example.com")
@@ -269,3 +361,68 @@ def test_install_js_failure_leaves_stdout_empty(capsys, monkeypatch):
     assert out == ""
     assert "npm install --prefix" in err
     assert "validator@13.15.35 zod@4.6.7 yup@1.7.1 joi@18.3.2" in err
+    assert err.endswith("email-twinread: error: --install-js failed: npm not found\n")
+
+
+def test_empty_argument_is_checked_but_empty_file_lines_are_skipped(capsys, monkeypatch):
+    code, out, err = run(
+        capsys, "--json", "--libs", "email-validator,html5", "", "--file", "-",
+        stdin="\n\r\n \t \n", monkeypatch=monkeypatch,
+    )
+    report = json.loads(out)
+    assert code == 0 and err == ""
+    assert [entry["input"] for entry in report["inputs"]] == ["", " \t "]
+    assert [entry["accepted"] for entry in report["inputs"]] == [[], []]
+    assert report["summary"] == {"inputs": 2, "differ": 0, "exit_code": 0}
+
+
+def test_empty_file_without_argument_is_usage_error(capsys, tmp_path):
+    path = tmp_path / "empty.txt"
+    path.write_text("\n\r\n", encoding="utf-8")
+    code, out, err = run(capsys, "--json", "--file", str(path))
+    assert code == 3 and out == ""
+    assert "no addresses given" in err
+
+
+def test_invalid_utf8_file_is_usage_error(capsys, tmp_path):
+    path = tmp_path / "invalid.txt"
+    path.write_bytes(b"user@example.com\n\xff")
+    code, out, err = run(capsys, "--json", "--file", str(path))
+    assert code == 3 and out == ""
+    assert "cannot read --file" in err
+
+
+def test_unicode_case_and_malformed_addresses_keep_raw_json(capsys):
+    inputs = ["USER@EXAMPLE。COM", "user＠example.com", "bad@@example.com", "null", "NaN", "a" * 256 + "@example.com"]
+    code, out, err = run(capsys, "--json", "--libs", "email-validator,html5", *inputs)
+    report = json.loads(out)
+    assert code == 1 and err == ""
+    assert [entry["input"] for entry in report["inputs"]] == inputs
+    assert [entry["accepted"] for entry in report["inputs"]] == [
+        ["email-validator"], [], [], [], [], ["html5"]
+    ]
+    assert report["inputs"][0]["normalized"] == {"email-validator": "USER@example.com"}
+    assert report["inputs"][1]["errors"]["email-validator"].startswith(
+        'The email address has the "full-width" at-sign'
+    )
+    assert report["inputs"][2]["errors"]["html5"] == "does not match the HTML email pattern"
+    assert "too long" in report["inputs"][5]["errors"]["email-validator"]
+    assert report["summary"] == {"inputs": 6, "differ": 2, "exit_code": 1}
+
+
+def test_text_output_escapes_unicode_line_separator(capsys):
+    code, out, err = run(capsys, "--libs", "email-validator,html5", "user\u2028@example.com")
+    assert code == 0 and err == ""
+    assert 'SAME  "user\\u2028@example.com"  rejected by all 2' in out
+    assert "user\u2028@example.com" not in out
+
+
+def test_verdict_is_independent_of_timezone(capsys, monkeypatch):
+    reports = []
+    for zone in ("UTC", "Pacific/Auckland"):
+        monkeypatch.setenv("TZ", zone)
+        code, out, err = run(capsys, "--json", "--libs", "email-validator,html5", "USER@EXAMPLE。COM")
+        assert code == 1 and err == ""
+        reports.append(json.loads(out))
+    assert reports[0] == reports[1]
+    assert reports[0]["inputs"][0]["normalized"] == {"email-validator": "USER@example.com"}

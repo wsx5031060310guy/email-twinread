@@ -17,11 +17,13 @@ The usual incident is "the form said OK, then the server said invalid", or "we s
 
 ## Examples
 
+These outputs assume Node.js and npm are installed and `email-twinread --install-js` has been run once (or all four JavaScript libraries are installed in the current folder). With a fresh Python-only install outside such a folder, only four validators run: the first example says `accepted by 1 of 4`, and `skipped:` lists the JavaScript validators.
+
 Two dots in a row: only yup and the browser let it through.
 
 ```console
 $ email-twinread a..b@example.com
-email-twinread 0.1.0
+email-twinread 0.2.0
 checked by: email-validator 2.4.0, pydantic 2.14.4, django 6.1.4, validator 13.15.35, zod 4.6.7, yup 1.7.1, joi 18.3.2, html5 (HTML Living Standard)
 skipped: none
 
@@ -43,7 +45,7 @@ A `.test` address used as a test account: the frontend validators accept it, the
 
 ```console
 $ email-twinread dev@myapp.test
-email-twinread 0.1.0
+email-twinread 0.2.0
 checked by: email-validator 2.4.0, pydantic 2.14.4, django 6.1.4, validator 13.15.35, zod 4.6.7, yup 1.7.1, joi 18.3.2, html5 (HTML Living Standard)
 skipped: none
 
@@ -62,7 +64,7 @@ A zero-width space pasted in by accident (`user\u200b@example.com`). Invisible c
 
 ```console
 $ email-twinread "$(printf 'user\342\200\213@example.com')"
-email-twinread 0.1.0
+email-twinread 0.2.0
 checked by: email-validator 2.4.0, pydantic 2.14.4, django 6.1.4, validator 13.15.35, zod 4.6.7, yup 1.7.1, joi 18.3.2, html5 (HTML Living Standard)
 skipped: none
 
@@ -81,6 +83,22 @@ DIFF  "user\u200b@example.com"  accepted by 2 of 8
 ```
 
 A list, read from stdin. With more than one input, the report ends with the patterns: which group of validators accepted how many addresses, so you can see where the differences cluster.
+
+Create the sample file with its leading and trailing spaces preserved:
+
+```sh
+printf '%s\n' \
+  'alice@example.com' \
+  'bob..smith@example.com' \
+  ' carol@example.com' \
+  'dave@localhost' \
+  'erin@example.c' \
+  'frank.@example.com' \
+  'grace@printer.local' \
+  'heidi@example.com ' \
+  'ivan@[10.0.0.1]' \
+  'judy@example' > members.txt
+```
 
 ```console
 $ cat members.txt
@@ -119,27 +137,35 @@ or `pip install email-twinread`. Python 3.12 or newer. The Python validators (em
 - run email-twinread from your project folder: the libraries installed there are found first, so you check the versions you actually ship, or
 - run `email-twinread --install-js` once to install pinned versions into a cache folder.
 
-If Node or a library is missing, that validator is listed under `skipped:` with the reason and the others still run.
+If Node or a library is missing, that validator is listed under `skipped:` with the reason and the others still run. Installing the JavaScript libraries with `--install-js` requires npm.
 
 ## Options
 
-```
-email-twinread ADDRESS [ADDRESS ...] [--file PATH] [--libs LIST] [--json] [--install-js]
+```text
+usage: email-twinread [-h] [--file PATH] [--libs LIST] [--json] [--install-js]
+                      [--version]
+                      [ADDRESS ...]
 ```
 
-- `--file PATH`: one address per line, `-` for stdin. Only the line ending is removed; leading and trailing spaces are kept. Empty lines are skipped. Can be combined with ADDRESS arguments (those come first). To check one column of a CSV, cut it out first, for example `csvcut -c email members.csv | tail -n +2 | email-twinread --file -`.
-- `--libs LIST`: comma-separated validators to run, for example `--libs zod,pydantic` to compare just the two your project uses.
-- `--json`: print the report as JSON (raw input values, every error message, normalized values, notes, patterns).
-- `--install-js`: install the Node validators into the cache folder (see below).
+- `ADDRESS`: optional when `--file` supplies addresses or `--install-js` runs alone. Otherwise, give at least one address.
+- `--file PATH`: one address per line, `-` for stdin. Only the line ending is removed; leading and trailing spaces are kept. Empty lines are skipped. Can be combined with ADDRESS arguments (those come first). To check one column of a CSV, cut it out first, for example `csvcut -c email members.csv | tail -n +2 | email-twinread --file -` (`csvcut` comes from the separate `csvkit` package).
+- `--libs LIST`: comma-separated validators to run, for example `--libs zod,pydantic` to compare just the two your project uses. Select at least two names; selecting only one exits with code 2 because there is nothing to compare. An empty list is a usage error; an unknown name is reported with the known names.
+- `--json`: print the report as JSON (raw input values, every error message, normalized values, notes, patterns). `summary.exit_code` records the command's exit code (0, 1, or 2).
+- `--install-js`: install the Node validators into the cache folder (see below); requires npm.
+- `--version`: print `email-twinread 0.2.0` and exit with code 0.
+- `-h`, `--help`: show the help message and exit with code 0.
 
 ### Exit codes
 
 | Code | Meaning |
 |---|---|
-| 0 | at least 2 validators available, every address got the same verdict from all of them |
+| 0 | at least 2 validators available, every address got the same verdict from all of them; also a successful standalone `--install-js` |
 | 1 | at least 2 validators available, some address was accepted by some and rejected by others |
-| 2 | fewer than 2 validators available, nothing to compare |
-| 3 | usage error: no addresses, unreadable `--file`, unknown name in `--libs`, or `--install-js` failed |
+| 2 | fewer than 2 validators available, including when `--libs` selects only one, so there is nothing to compare |
+| 3 | usage error: no addresses, unreadable `--file`, unknown name in `--libs`, or `--install-js` failed (including missing npm) |
+
+Exit code 0 means the validators agree, including when an address is `rejected by all`; it does not mean the address is valid.
+When fewer than two validators are available, text output says how many were available and that no comparison was made; this message goes to stdout. In `--json` mode, stdout contains only the report and stderr stays empty.
 
 ### Reading the output
 
@@ -155,7 +181,8 @@ Installs `validator@13.15.35 zod@4.6.7 yup@1.7.1 joi@18.3.2` with
 npm install --prefix <cache> --ignore-scripts --no-audit --no-fund ...
 ```
 
-into `$XDG_CACHE_HOME/email-twinread/node` (or `~/.cache/email-twinread/node`). The command and npm's output go to stderr, so `--install-js --json ADDRESS` still prints clean JSON on stdout. Libraries in the current folder always win over the cache.
+into `$XDG_CACHE_HOME/email-twinread/node` (or `~/.cache/email-twinread/node`). `--install-js` requires npm. When run alone, success exits with code 0 and produces no stdout. The command and npm's output go to stderr, so `--install-js --json ADDRESS` still prints clean JSON on stdout. Libraries in the current folder always win over the cache.
+If installation fails, the error line uses `email-twinread: error: --install-js failed: ...` on stderr and the command exits with code 3.
 
 ## How `html5` is implemented
 

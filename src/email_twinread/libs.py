@@ -227,7 +227,7 @@ def install_js(log=None):
     print(" ".join(cmd), file=log, flush=True)
     npm = shutil.which("npm")
     if npm is None:
-        print("email-twinread: npm not found", file=log)
+        print("email-twinread: error: --install-js failed: npm not found", file=log)
         return False
     try:
         target.mkdir(parents=True, exist_ok=True)
@@ -241,14 +241,14 @@ def install_js(log=None):
             timeout=NPM_TIMEOUT,
         )
     except subprocess.TimeoutExpired:
-        print(f"email-twinread: npm install timed out after {NPM_TIMEOUT} seconds", file=log)
+        print(f"email-twinread: error: --install-js failed: npm install timed out after {NPM_TIMEOUT} seconds", file=log)
         return False
     except OSError as e:
-        print(f"email-twinread: npm install failed: {e}", file=log)
+        print(f"email-twinread: error: --install-js failed: npm install could not start: {e}", file=log)
         return False
     if proc.stdout:
         log.write(proc.stdout)
     if proc.returncode != 0:
-        print(f"email-twinread: npm install failed with exit code {proc.returncode}", file=log)
+        print(f"email-twinread: error: --install-js failed: npm install exited with code {proc.returncode}", file=log)
         return False
     return True

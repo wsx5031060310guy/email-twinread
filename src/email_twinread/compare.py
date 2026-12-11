@@ -58,14 +58,14 @@ def note_codes(s):
 
 def display(s):
     """How an address (or normalized value) is written in the text output."""
-    if s == s.strip() and not any(unicodedata.category(c) in ("Cc", "Cf") for c in s):
+    if s == s.strip() and not any(unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp") for c in s):
         return s
     out = []
     for c in s:
         if c in '"\\':
             out.append("\\" + c)
-        elif unicodedata.category(c) in ("Cc", "Cf"):
-            out.append(f"\\u{ord(c):04x}")
+        elif unicodedata.category(c) in ("Cc", "Cf", "Zl", "Zp"):
+            out.append(f"\\u{ord(c):04x}" if ord(c) <= 0xFFFF else f"\\U{ord(c):08x}")
         else:
             out.append(c)
     return '"' + "".join(out) + '"'
