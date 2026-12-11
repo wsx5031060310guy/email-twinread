@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "email-twinread"
+version = "0.1.0"
+description = "Check one email address with email-validator, pydantic, Django, validator.js, zod, yup, joi and the HTML type=email rule, and list which accept and which reject it"
+readme = "README.md"
+keywords = ["email", "validation", "email-validator", "pydantic", "django", "zod", "yup", "joi", "agent-skills"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Environment :: Console",
+    "Topic :: Software Development :: Testing",
+]
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["email-validator>=2", "pydantic>=2", "django>=5"]
+
+[project.urls]
+Homepage = "https://github.com/wsx5031060310guy/email-twinread"
+Issues = "https://github.com/wsx5031060310guy/email-twinread/issues"
+
+[project.scripts]
+email-twinread = "email_twinread.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+constraint-dependencies = ["email-validator==2.4.0", "pydantic==2.14.4", "django==6.1.4"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+email_twinread = ["*.js"]

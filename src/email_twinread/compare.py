@@ -1,0 +1,118 @@
+"""Grouping, notes, pattern counts and the report data structure."""
+
+import re
+import unicodedata
+
+from .libs import LIBS
+
+INVISIBLE = {"​", "‌", "‍", "⁠", "﻿"}
+RESERVED_TLDS = {"arpa", "invalid", "local", "localhost", "onion", "test"}
+
+NOTES = {
+    "whitespace": "leading or trailing whitespace: some validators trim it before checking, others reject the address",
+    "display_name": 'display-name form "Name <address>": some validators extract the address, others reject the whole string',
+    "invisible": "invisible character (zero-width space or similar), usually pasted in by accident",
+    "non_ascii": "non-ASCII characters: internationalized addresses need SMTPUTF8 or IDNA support, and validators differ on both",
+    "quoted_local": "quoted local part: allowed by the RFCs, rarely accepted by validators",
+    "domain_literal": "IP address literal instead of a domain name",
+    "ip_domain": "IP address without brackets: not a valid domain name, but simple patterns accept it",
+    "dot_placement": "dot at the start or end of the local part, or two dots in a row: not allowed by RFC 5322, but simple patterns accept it",
+    "no_dot_domain": "domain without a dot (like localhost): fine on an intranet, rejected by most server-side validators",
+    "reserved_domain": "reserved domain (.test, .local, .localhost, .invalid, .onion, .arpa): some validators reject it because it cannot receive mail on the internet",
+    "punycode": "punycode (IDNA) domain: some validators decode it, others reject the xn-- form",
+    "long_local": "local part longer than 64 characters, the RFC 5321 limit",
+    "one_letter_tld": "one-letter top-level domain: none exist, but pattern-based validators accept it",
+}
+
+_DISPLAY_NAME = re.compile(r"^[^<>]*<[^<>]+@[^<>]+>\s*$")
+_IP_DOMAIN = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$", re.ASCII)
+
+
+def note_codes(s):
+    """Return the note codes that apply to the address, in table order."""
+    checks = [
+        ("whitespace", s != s.strip()),
+        ("display_name", bool(_DISPLAY_NAME.search(s))),
+        ("invisible", any(c in INVISIBLE for c in s)),
+        ("non_ascii", any(ord(c) > 0x7F and c not in INVISIBLE for c in s)),
+    ]
+    if "@" in s:
+        local, _, domain = s.rpartition("@")
+        last = domain.split(".")[-1]
+        checks += [
+            ("quoted_local", local.startswith('"')),
+            ("domain_literal", domain.startswith("[")),
+            ("ip_domain", bool(_IP_DOMAIN.fullmatch(domain))),
+            ("dot_placement", local.startswith(".") or local.endswith(".") or ".." in local),
+            ("no_dot_domain", "." not in domain and not domain.startswith("[")),
+            ("reserved_domain", "." in domain and last.lower() in RESERVED_TLDS),
+            ("punycode", any(label.lower().startswith("xn--") for label in domain.split("."))),
+            ("long_local", len(local) > 64),
+            ("one_letter_tld", "." in domain and len(last) == 1),
+        ]
+    return [code for code, hit in checks if hit]
+
+
+def display(s):
+    """How an address (or normalized value) is written in the text output."""
+    if s == s.strip() and not any(unicodedata.category(c) in ("Cc", "Cf") for c in s):
+        return s
+    out = []
+    for c in s:
+        if c in '"\\':
+            out.append("\\" + c)
+        elif unicodedata.category(c) in ("Cc", "Cf"):
+            out.append(f"\\u{ord(c):04x}")
+        else:
+            out.append(c)
+    return '"' + "".join(out) + '"'
+
+
+def compare_input(s, results):
+    """Build the report entry for one address. `results` maps available validator -> result."""
+    names = [n for n in LIBS if n in results]
+    accepted = [n for n in names if results[n]["ok"]]
+    rejected = [n for n in names if not results[n]["ok"]]
+    status = "differ" if accepted and rejected else "same"
+    return {
+        "input": s,
+        "status": status,
+        "accepted": accepted,
+        "rejected": rejected,
+        "errors": {n: results[n]["error"] for n in rejected},
+        "normalized": {
+            n: results[n]["normalized"]
+            for n in accepted
+            if results[n].get("normalized") is not None and results[n]["normalized"] != s
+        },
+        "notes": [{"code": c, "text": NOTES[c]} for c in note_codes(s)] if status == "differ" else [],
+    }
+
+
+def patterns(entries, max_examples=3):
+    """Group differing entries by which validators accepted them."""
+    groups = {}
+    for e in entries:
+        if e["status"] != "differ":
+            continue
+        key = tuple(e["accepted"])
+        if key not in groups:
+            groups[key] = {"accepted": e["accepted"], "rejected": e["rejected"], "count": 0, "examples": []}
+        g = groups[key]
+        g["count"] += 1
+        if len(g["examples"]) < max_examples:
+            g["examples"].append(e["input"])
+    # dicts keep insertion order (first appearance); sorted() is stable.
+    return sorted(groups.values(), key=lambda g: -g["count"])
+
+
+def build_report(version, libraries, addresses, results):
+    entries = [compare_input(s, r) for s, r in zip(addresses, results)]
+    return {
+        "tool": "email-twinread",
+        "version": version,
+        "libraries": libraries,
+        "inputs": entries,
+        "patterns": patterns(entries),
+        "summary": {"inputs": len(entries), "differ": sum(e["status"] == "differ" for e in entries)},
+    }
