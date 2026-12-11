@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from email_twinread import cli
+from email_twinread import __version__, cli
 
 TESTS = Path(__file__).parent
 
-EXAMPLE_ONE = """\
-email-twinread 0.1.0
+EXAMPLE_ONE = f"""\
+email-twinread {__version__}
 checked by: <ignored>
 skipped: none
 
@@ -30,8 +30,8 @@ DIFF  a..b@example.com  accepted by 2 of 8
 1 of 1 inputs checked differently.
 """
 
-EXAMPLE_FIVE = """\
-email-twinread 0.1.0
+EXAMPLE_FIVE = f"""\
+email-twinread {__version__}
 checked by: <ignored>
 skipped: none
 
@@ -194,7 +194,7 @@ def test_json_structure(capsys):
     assert [lib["status"] for lib in report["libraries"]] == ["ok"] * 8 or pytest.fail(report["libraries"])
     assert code == 1
     assert report["tool"] == "email-twinread"
-    assert report["version"] == "0.1.0"
+    assert report["version"] == __version__
     assert report["libraries"][0] == {"name": "email-validator", "status": "ok", "version": "2.4.0", "reason": None}
     assert report["libraries"][7] == {"name": "html5", "status": "ok", "version": "HTML Living Standard", "reason": None}
     first, second, third = report["inputs"]

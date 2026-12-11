@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "email-twinread"
-version = "0.1.0"
+version = "0.1.1"
 description = "Check one email address with email-validator, pydantic, Django, validator.js, zod, yup, joi and the HTML type=email rule, and list which accept and which reject it"
 readme = "README.md"
 keywords = ["email", "validation", "email-validator", "pydantic", "django", "zod", "yup", "joi", "agent-skills"]

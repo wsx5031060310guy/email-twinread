@@ -69,6 +69,15 @@ def test_notes_in_table_order_and_last_at_sign():
     assert note_codes("a@b.c") == ["one_letter_tld"]
 
 
+@pytest.mark.parametrize("dot", ["。", "．", "｡"])
+def test_fullwidth_dots_separate_domain_labels(dot):
+    # IDNA (UTS #46) maps these to "."; email-validator, pydantic and joi accept user@example。com
+    assert note_codes(f"user@example{dot}com") == ["non_ascii"]
+    assert note_codes(f"dev@myapp{dot}test") == ["non_ascii", "reserved_domain"]
+    assert note_codes(f"user@example{dot}xn--p1ai") == ["non_ascii", "punycode"]
+    assert note_codes(f"user@example{dot}c") == ["non_ascii", "one_letter_tld"]
+
+
 def test_no_at_sign_checks_only_first_four():
     assert note_codes(".user..") == []
     assert note_codes(" josé​") == ["whitespace", "invisible", "non_ascii"]

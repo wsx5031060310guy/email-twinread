@@ -26,6 +26,8 @@ NOTES = {
 
 _DISPLAY_NAME = re.compile(r"^[^<>]*<[^<>]+@[^<>]+>\s*$")
 _IP_DOMAIN = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$", re.ASCII)
+# IDNA (UTS #46) treats the ideographic and fullwidth full stops as label separators.
+_IDNA_DOTS = str.maketrans({"。": ".", "．": ".", "｡": "."})
 
 
 def note_codes(s):
@@ -38,6 +40,7 @@ def note_codes(s):
     ]
     if "@" in s:
         local, _, domain = s.rpartition("@")
+        domain = domain.translate(_IDNA_DOTS)
         last = domain.split(".")[-1]
         checks += [
             ("quoted_local", local.startswith('"')),
