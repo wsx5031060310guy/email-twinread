@@ -24,7 +24,7 @@ uvx email-twinread '<address>'
 - To include the JavaScript validators (validator, zod, yup, joi), either run the command from a project folder that already has those libraries installed (that copy is used first, so you test the versions the project ships), or run `uvx email-twinread --install-js` once to install pinned versions into a cache folder. Node.js must be on PATH. Missing ones are listed under `skipped:` with the reason.
 - Compare only what the project really uses: `--libs zod,pydantic` (names: `email-validator`, `pydantic`, `django`, `validator`, `zod`, `yup`, `joi`, `html5`).
 - A list: `--file members.txt` (one address per line) or `--file -` for stdin. Leading and trailing spaces in lines are kept on purpose.
-- `--json` for machine-readable output with every error message and normalized value.
+- `--json` for machine-readable output with every error message and normalized value. Read `libraries[].status` for skipped validators and `inputs[].accepted`, `inputs[].rejected`, `inputs[].errors`, `inputs[].normalized` and `inputs[].notes` for each address. There is no top-level `skipped` field.
 
 Quote addresses in the shell. To pass an invisible character, write its UTF-8 bytes in octal, which works in bash and zsh: `"$(printf 'user\342\200\213@example.com')"` (U+200B, zero-width space).
 
