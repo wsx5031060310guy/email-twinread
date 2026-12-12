@@ -154,6 +154,7 @@ def test_help_explains_optional_inputs_and_version(capsys):
 def test_version_prints_package_version(capsys):
     code, out, err = run(capsys, "--version")
     assert code == 0 and err == ""
+    assert __version__ == "0.2.1"
     assert out == f"email-twinread {__version__}\n"
 
 
@@ -184,8 +185,18 @@ def test_json_summary_records_actual_exit_code(capsys):
     code, out, err = run(capsys, "--json", "--libs", "html5", "a..b@example.com")
     assert code == 2 and err == ""
     report = json.loads(out)
-    assert report["summary"] == {"inputs": 0, "differ": 0, "exit_code": 2}
+    assert report["summary"] == {"inputs": 1, "differ": 0, "exit_code": 2}
     assert report["inputs"] == []
+
+
+def test_json_summary_counts_inputs_without_a_comparison(capsys):
+    addresses = ("a@b.co", " second@example.com ", "NaN")
+    code, out, err = run(capsys, "--json", "--libs", "zod", *addresses)
+    report = json.loads(out)
+    assert code == 2 and err == ""
+    assert report["libraries"][0]["status"] == "ok"
+    assert report["inputs"] == []
+    assert report["summary"] == {"inputs": 3, "differ": 0, "exit_code": 2}
 
 
 @pytest.mark.parametrize(

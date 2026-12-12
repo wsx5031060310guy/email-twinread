@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "email-twinread"
-version = "0.2.0"
+version = "0.2.1"
 description = "Check one email address with email-validator, pydantic, Django, validator.js, zod, yup, joi and the HTML type=email rule, and list which accept and which reject it"
 readme = "README.md"
 keywords = ["email", "validation", "email-validator", "pydantic", "django", "zod", "yup", "joi", "agent-skills"]
@@ -15,7 +15,7 @@ classifiers = [
 ]
 requires-python = ">=3.12"
 license = "MIT"
-dependencies = ["email-validator>=2", "pydantic>=2", "django>=5"]
+dependencies = ["email-validator>=2", "pydantic>=2.5", "django>=5"]
 
 [project.urls]
 Homepage = "https://github.com/wsx5031060310guy/email-twinread"
@@ -26,6 +26,7 @@ email-twinread = "email_twinread.cli:main"
 
 [dependency-groups]
 dev = [
+    "build>=1",
     "hypothesis>=6",
     "pytest>=8",
 ]

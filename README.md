@@ -23,7 +23,7 @@ Two dots in a row: only yup and the browser let it through.
 
 ```console
 $ email-twinread a..b@example.com
-email-twinread 0.2.0
+email-twinread 0.2.1
 checked by: email-validator 2.4.0, pydantic 2.14.4, django 6.1.4, validator 13.15.35, zod 4.6.7, yup 1.7.1, joi 18.3.2, html5 (HTML Living Standard)
 skipped: none
 
@@ -45,7 +45,7 @@ A `.test` address used as a test account: the frontend validators accept it, the
 
 ```console
 $ email-twinread dev@myapp.test
-email-twinread 0.2.0
+email-twinread 0.2.1
 checked by: email-validator 2.4.0, pydantic 2.14.4, django 6.1.4, validator 13.15.35, zod 4.6.7, yup 1.7.1, joi 18.3.2, html5 (HTML Living Standard)
 skipped: none
 
@@ -64,7 +64,7 @@ A zero-width space pasted in by accident (`user\u200b@example.com`). Invisible c
 
 ```console
 $ email-twinread "$(printf 'user\342\200\213@example.com')"
-email-twinread 0.2.0
+email-twinread 0.2.1
 checked by: email-validator 2.4.0, pydantic 2.14.4, django 6.1.4, validator 13.15.35, zod 4.6.7, yup 1.7.1, joi 18.3.2, html5 (HTML Living Standard)
 skipped: none
 
@@ -150,9 +150,9 @@ usage: email-twinread [-h] [--file PATH] [--libs LIST] [--json] [--install-js]
 - `ADDRESS`: optional when `--file` supplies addresses or `--install-js` runs alone. Otherwise, give at least one address.
 - `--file PATH`: one address per line, `-` for stdin. Only the line ending is removed; leading and trailing spaces are kept. Empty lines are skipped. Can be combined with ADDRESS arguments (those come first). To check one column of a CSV, cut it out first, for example `csvcut -c email members.csv | tail -n +2 | email-twinread --file -` (`csvcut` comes from the separate `csvkit` package).
 - `--libs LIST`: comma-separated validators to run, for example `--libs zod,pydantic` to compare just the two your project uses. Select at least two names; selecting only one exits with code 2 because there is nothing to compare. An empty list is a usage error; an unknown name is reported with the known names.
-- `--json`: print the report as JSON (raw input values, every error message, normalized values, notes, patterns). `summary.exit_code` records the command's exit code (0, 1, or 2).
+- `--json`: print the report as JSON (raw input values, every error message, normalized values, notes, patterns). `summary.exit_code` records the command's exit code (0, 1, or 2). `summary.inputs` counts supplied addresses even when fewer than two validators are available; in that case, the `inputs` array is empty because no comparison was made.
 - `--install-js`: install the Node validators into the cache folder (see below); requires npm.
-- `--version`: print `email-twinread 0.2.0` and exit with code 0.
+- `--version`: print `email-twinread 0.2.1` and exit with code 0.
 - `-h`, `--help`: show the help message and exit with code 0.
 
 ### Exit codes
@@ -203,3 +203,18 @@ Validators change their rules between releases. The `checked by:` line (and `lib
 ## License
 
 MIT
+
+## Development
+
+Use Python 3.12 or newer and pip 25.1 or newer. From the repository root, install the development dependency group declared in `pyproject.toml`:
+
+```sh
+python -m pip install -e . --group dev
+```
+
+To run the tests with all JavaScript validators, install their pinned test dependencies with Node.js and npm:
+
+```sh
+npm ci --prefix tests --ignore-scripts
+python -m pytest -q
+```

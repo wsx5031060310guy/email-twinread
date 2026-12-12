@@ -1,0 +1,4 @@
+include CHANGELOG.md
+recursive-include tests *.py
+include tests/expected.json tests/package.json tests/package-lock.json
+prune tests/node_modules

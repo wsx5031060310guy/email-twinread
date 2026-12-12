@@ -1,0 +1,27 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.2.1] - 2026-12-12
+
+### Fixed
+
+- Count supplied addresses in `summary.inputs` even when fewer than two validators are available.
+- Raise the minimum pydantic version to 2.5 for Python 3.12 compatibility.
+- Include test files and fixtures in the source distribution so its tests can run after extraction.
+
+### Added
+
+- Document development setup and test commands in the README.
+
+## [0.2.0] - 2026-12-12
+
+Changes since 0.1.1:
+
+- Add `summary.exit_code` to JSON reports so scripts can read the CLI result directly.
+- Preserve carriage returns that are part of an address and correctly split CR-only input files; this can change results for affected `--file` inputs.
+- Move the fewer-than-two-validators diagnostic from stderr to stdout in text mode; exit code 2 is unchanged.
+- Escape Unicode line separators in text output so one input stays on one visible line.
+- Clarify CLI help and error messages for empty or unknown `--libs` selections and failed JavaScript library installation.

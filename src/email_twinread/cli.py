@@ -151,6 +151,7 @@ def main(argv=None):
     available = sum(lib["status"] == "ok" for lib in libraries)
     if available < 2:
         report = build_report(__version__, libraries, [], [])
+        report["summary"]["inputs"] = len(addresses)
         report["summary"]["exit_code"] = EXIT_TOO_FEW
         if args.json:
             print(json.dumps(report, ensure_ascii=False, indent=2))
