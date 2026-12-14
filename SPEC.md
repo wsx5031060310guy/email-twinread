@@ -1,133 +1,133 @@
-# email-twinread 第一版規格（2026-12-11）
+# email-twinread v1 Specification (2026-12-11)
 
-## 一句話
+## One-line summary
 
-把同一個 email 地址（或一份名單）交給前後端實際在用的驗證器各判一次，列出誰收、誰拒、拒絕的理由，以及收下之後被改寫成什麼（正規化）。
+Pass the same email address (or a list of addresses) to the validators actually used on the frontend and backend, and list which ones accept it, which ones reject it, the reasons for rejection, and what it gets rewritten to when accepted (normalization).
 
-使用者：前端和後端各用不同驗證器的團隊（例如 zod 或 yup 對上 pydantic 或 Django），要換驗證器或升版的團隊，以及替他們寫程式的 coding agent。最常見的事故是「前端放行、送出後才被後端拒絕」，以及「換了驗證器，舊會員的地址突然變成無效」。
+Users: teams whose frontend and backend use different validators (for example, zod or yup against pydantic or Django), teams migrating or upgrading validators, and coding agents writing code for them. The most common incidents are "the frontend lets it through, and the backend rejects it after submission" and "after switching validators, existing members' addresses suddenly become invalid".
 
-## 範圍
+## Scope
 
-**做：**
-- 指令 `email-twinread ADDRESS [ADDRESS ...]`，選項：
-  - `--file PATH`：每行一個地址，`-` 表示 stdin。只去掉行尾的 `\r\n`，不去其他空白（頭尾空白本身就是要測的情況）；跳過空行。可以和位置參數一起用（位置參數在前）。
-  - `--libs LIST`：逗號分隔，只跑指定的驗證器。典型用法是只比自己專案用的兩個，例如 `--libs zod,pydantic`。
+**In scope:**
+- Command `email-twinread ADDRESS [ADDRESS ...]`, with options:
+  - `--file PATH`: one address per line; `-` means stdin. Strip only trailing `\r\n`, not other whitespace (leading and trailing whitespace is itself a case to test); skip empty lines. Can be used together with positional arguments (positional arguments come first).
+  - `--libs LIST`: comma-separated; run only the specified validators. A typical use case is comparing only the two used by your own project, such as `--libs zod,pydantic`.
   - `--json`
-  - `--install-js`：把 Node 函式庫裝到快取資料夾（見下文）。
-- 八個驗證器，名稱和順序固定（下文稱「標準順序」）：`email-validator`、`pydantic`、`django`、`validator`、`zod`、`yup`、`joi`、`html5`。
-- 輸出要寫上當次各驗證器的版本，因為改版就可能改變判斷。
+  - `--install-js`: install the Node libraries into the cache directory (see below).
+- Eight validators with fixed names and order (referred to below as "standard order"): `email-validator`, `pydantic`, `django`, `validator`, `zod`, `yup`, `joi`, `html5`.
+- Output must include the version of each validator used in that run, because version changes can change validation decisions.
 
-**不做（第一版）：**
-- DNS、MX、SMTP 檢查（只比語法）。email-validator 一律 `check_deliverability=False`。
-- 拋棄式信箱清單、各驗證器的自訂選項（只比預設值）。
-- Angular、class-validator、Laravel、Rails 等其他驗證器。
-- 讀 CSV 的某一欄（README 示範用 `cut` 或 `csvcut` 取欄再用 `--file -`）。
-- MCP server、自動修正地址。
+**Out of scope (v1):**
+- DNS, MX, and SMTP checks (syntax only). email-validator always uses `check_deliverability=False`.
+- Disposable email lists and custom options for each validator (defaults only).
+- Other validators such as Angular, class-validator, Laravel, and Rails.
+- Reading a specific column from CSV (the README demonstrates extracting a column with `cut` or `csvcut` and piping to `--file -`).
+- MCP server and automatic address correction.
 
-## 套件
+## Package
 
-- PyPI 名稱 `email-twinread`；匯入名稱 `email_twinread`；指令 `email-twinread`（`pyproject.toml` 已寫好，不要改相依套件和版本）。
-- `src/` 版面，Python `>=3.12`（Django 6 需要 3.12 以上）。執行期相依只有 `email-validator`、`pydantic`、`django`，其餘只用標準函式庫。
-- 用 uv 管理：`uv run pytest` 要能直接跑。`uv.lock` 已產生，相依有變才更新。驗收值是用 `[tool.uv] constraint-dependencies` 釘住的版本實測的。
-- 版本號只寫在 `pyproject.toml`（`0.1.0`）。`__version__` 用 `importlib.metadata.version("email-twinread")` 讀。
-- 檔案：
-  - `src/email_twinread/libs.py`：八個驗證器的轉接、可用性和版本偵測、`--install-js`。
-  - `src/email_twinread/js_runner.js`：Node 端腳本（以 package data 發布，`pyproject.toml` 已設定）。
-  - `src/email_twinread/compare.py`：分組、提示、樣式統計、報告資料結構。
-  - `src/email_twinread/cli.py`：argparse、文字與 JSON 輸出、結束碼。
+- PyPI name `email-twinread`; import name `email_twinread`; command `email-twinread` (`pyproject.toml` is already written; do not change dependencies or versions).
+- `src/` layout, Python `>=3.12` (Django 6 requires 3.12 or higher). Runtime dependencies are only `email-validator`, `pydantic`, and `django`; everything else uses only the standard library.
+- Managed with uv: `uv run pytest` must work out of the box. `uv.lock` is already generated; update it only if dependencies change. Expected test values were measured using the versions pinned in `[tool.uv] constraint-dependencies`.
+- The version number is written only in `pyproject.toml` (`0.1.0`). `__version__` is read via `importlib.metadata.version("email-twinread")`.
+- Files:
+  - `src/email_twinread/libs.py`: adapters for the eight validators, availability and version detection, and `--install-js`.
+  - `src/email_twinread/js_runner.js`: Node-side script (shipped as package data; already configured in `pyproject.toml`).
+  - `src/email_twinread/compare.py`: grouping, notes, pattern statistics, and report data structures.
+  - `src/email_twinread/cli.py`: argparse, text and JSON output, and exit codes.
   - `src/email_twinread/__init__.py`
-- 已備好的檔案（不要改）：
-  - `tests/expected.json`：2026-12-11 實測的 30 個地址、八個驗證器的判斷（收或拒、正規化結果、錯誤訊息）。Python 3.12 和 3.13 結果相同。
-  - `tests/package.json`、`tests/package-lock.json`：把測試用的 Node 函式庫固定在 validator 13.15.35、zod 4.6.7、yup 1.7.1、joi 18.3.2。用 `npm ci --prefix tests --ignore-scripts` 安裝。
-  - `.github/workflows/test.yml`、`.github/workflows/publish.yml`、`LICENSE`、`.gitignore`。
+- Pre-existing files (do not modify):
+  - `tests/expected.json`: results measured on 2026-12-11 for 30 addresses across all eight validators (accept or reject, normalized result, error message). Results are identical on Python 3.12 and 3.13.
+  - `tests/package.json`, `tests/package-lock.json`: pin the Node libraries for testing to validator 13.15.35, zod 4.6.7, yup 1.7.1, and joi 18.3.2. Install with `npm ci --prefix tests --ignore-scripts`.
+  - `.github/workflows/test.yml`, `.github/workflows/publish.yml`, `LICENSE`, `.gitignore`.
 
-## 驗證器
+## Validators
 
-每個驗證器對每個地址得出一個**結果**：
+Each validator produces a **result** for each address:
 
-| 結果 | 欄位 |
+| Result | Fields |
 |---|---|
-| 收 | `ok: true`；`normalized`：驗證器交回來的值，和輸入**不同**時才有，相同就是 `null` |
-| 拒 | `ok: false`；`error`：訊息第一行，最多 200 字。地址不是秘密，可以照印 |
+| Accept | `ok: true`; `normalized`: value returned by the validator, present only when **different** from the input, otherwise `null` |
+| Reject | `ok: false`; `error`: first line of the message, at most 200 characters. Addresses are not secrets and may be printed verbatim |
 
-每個驗證器先判斷可不可用：可用時附 `version`；不可用就是 `skipped` 並附 `reason`。Python 三個是必要相依，只有 import 失敗時才 skipped。
+First check whether each validator is available: if available, attach `version`; if unavailable, mark it `skipped` and attach `reason`. The three Python libraries are required dependencies and are only skipped if importing them fails.
 
-| 名稱 | 怎麼判 | 收下時的 `normalized` | 拒絕時的 `error` | 版本 |
+| Name | How to validate | `normalized` on accept | `error` on reject | Version |
 |---|---|---|---|---|
-| `email-validator` | `email_validator.validate_email(s, check_deliverability=False)`，例外 `EmailNotValidError` 算拒 | 回傳值的 `.normalized` | `str(e)` | `importlib.metadata.version("email-validator")` |
-| `pydantic` | `TypeAdapter(EmailStr).validate_python(s)`（FastAPI 的 `EmailStr` 欄位就是這個），例外 `ValidationError` 算拒。`TypeAdapter` 只建一次 | 回傳值 | `e.errors()[0]["msg"]` | `importlib.metadata.version("pydantic")` |
-| `django` | `django.core.validators.validate_email(s)`，例外 `ValidationError` 算拒。呼叫前：`django.conf.settings.configured` 是 false 時，執行 `settings.configure(USE_I18N=False)`（不關掉翻譯，讀錯誤訊息會丟 `AppRegistryNotReady`） | 一律 `null` | `e.messages[0]` | `importlib.metadata.version("django")` |
-| `validator` | Node：`require("validator").isEmail(s)`，預設選項 | 一律 `null` | 固定 `isEmail returned false` | 函式庫的 `package.json` |
-| `zod` | Node：`z.email`存在就用 `z.email()`，否則 `z.string().email()`（zod 3）；`safeParse(s)` | `data` 和輸入不同時才給 | `error.issues[0].message` | 同上 |
-| `yup` | Node：`yup.string().email().validateSync(s)`，丟例外算拒 | 回傳值和輸入不同時才給 | `e.message` | 同上 |
-| `joi` | Node：`Joi.string().email().validate(s)`，有 `error` 算拒 | `value` 和輸入不同時才給 | `error.message` | 同上 |
-| `html5` | Python 實作 HTML 規格的 `<input type="email">`：先做規格的 value sanitization（拿掉所有 `\n`、`\r`，再去掉頭尾的 ASCII 空白：TAB、LF、FF、CR、SPACE），再用規格的正規表示式整串比對（見下方） | sanitization 後的值和輸入不同時才給（這是瀏覽器實際送出的值） | 固定 `does not match the HTML email pattern` | 固定 `HTML Living Standard` |
+| `email-validator` | `email_validator.validate_email(s, check_deliverability=False)`; `EmailNotValidError` counts as reject | `.normalized` of the return value | `str(e)` | `importlib.metadata.version("email-validator")` |
+| `pydantic` | `TypeAdapter(EmailStr).validate_python(s)` (this is what FastAPI's `EmailStr` field uses); `ValidationError` counts as reject. Construct `TypeAdapter` only once | return value | `e.errors()[0]["msg"]` | `importlib.metadata.version("pydantic")` |
+| `django` | `django.core.validators.validate_email(s)`; `ValidationError` counts as reject. Before calling: if `django.conf.settings.configured` is false, run `settings.configure(USE_I18N=False)` (without disabling translation, reading the error message raises `AppRegistryNotReady`) | always `null` | `e.messages[0]` | `importlib.metadata.version("django")` |
+| `validator` | Node: `require("validator").isEmail(s)`, default options | always `null` | fixed `isEmail returned false` | library's `package.json` |
+| `zod` | Node: if `z.email` exists use `z.email()`, otherwise `z.string().email()` (zod 3); `safeParse(s)` | only when `data` differs from input | `error.issues[0].message` | same as above |
+| `yup` | Node: `yup.string().email().validateSync(s)`; throwing an exception counts as reject | only when return value differs from input | `e.message` | same as above |
+| `joi` | Node: `Joi.string().email().validate(s)`; having `error` counts as reject | only when `value` differs from input | `error.message` | same as above |
+| `html5` | Python implementation of HTML spec `<input type="email">`: first run the spec's value sanitization (remove all `\n` and `\r`, then strip leading and trailing ASCII whitespace: TAB, LF, FF, CR, SPACE), then full-string match with the spec's regex (see below) | only when the sanitized value differs from input (this is the value browsers actually submit) | fixed `does not match the HTML email pattern` | fixed `HTML Living Standard` |
 
-`html5` 的正規表示式（HTML Living Standard，valid email address），用 `re.fullmatch`：
+Regular expression for `html5` (HTML Living Standard, valid email address), matched with `re.fullmatch`:
 
 ```
 [a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*
 ```
 
-12-11 用 Chrome 158 實測 18 個地址，`<input type="email">` 的 `validity.valid` 和這個規則全部一致，包括頭尾空白會先被去掉。
+Tested 18 addresses in Chrome 158 on 12-11: `<input type="email">`'s `validity.valid` matched this rule on every one, including stripping leading and trailing whitespace first.
 
-### Node 端
+### Node side
 
-- 開一個 `node js_runner.js` 子行程（不要用 shell），環境變數照抄目前的環境。從 stdin 傳 JSON：地址清單、要跑的 JS 驗證器、搜尋路徑。從 stdout 讀 JSON：每個驗證器的版本與路徑（或找不到的原因），以及每個地址的結果。
-- 找函式庫：`require.resolve(name, {paths: [process.cwd(), 快取資料夾]})`。**目前資料夾優先**，因為使用者專案裡裝的版本才是他們實際在跑的。版本從解析到的檔案往上找，第一個 `name` 等於函式庫名稱的 `package.json`。測試要能把搜尋路徑指到 `tests/`。
-- 找不到 `node`：四個 JS 驗證器都 skipped，reason `node not found`。找不到某個函式庫：reason `not installed (run email-twinread --install-js, or run from a project that has it)`。
-- 子行程逾時 60 秒，逾時就四個都 skipped，reason `node timed out`。
+- Spawn a `node js_runner.js` subprocess (do not use a shell), inheriting the current environment variables. Pass JSON on stdin: list of addresses, JS validators to run, and search paths. Read JSON from stdout: each validator's version and path (or reason it was not found), and the result for each address.
+- Finding libraries: `require.resolve(name, {paths: [process.cwd(), <cache-dir>]})`. **The current directory takes priority**, because the version installed in the user's project is the one they actually run. To find the version, walk upward from the resolved file for the first `package.json` whose `name` equals the library name. Tests must be able to point the search path to `tests/`.
+- If `node` is not found: all four JS validators are skipped, with reason `node not found`. If a library is not found: reason `not installed (run email-twinread --install-js, or run from a project that has it)`.
+- Subprocess timeout is 60 seconds; on timeout, all four are skipped with reason `node timed out`.
 
 ### `--install-js`
 
-- 快取資料夾：`$XDG_CACHE_HOME/email-twinread/node`，沒設就 `~/.cache/email-twinread/node`。
-- 先印出要執行的指令，再執行（不用 shell）：`npm install --prefix <快取資料夾> --ignore-scripts --no-audit --no-fund validator@13.15.35 zod@4.6.7 yup@1.7.1 joi@18.3.2`。
-- 指令和 npm 的輸出都走 stderr，stdout 只留報告，`--json` 才能直接解析。
-- 成功時，沒有給地址就結束碼 0；有給就接著比對。找不到 `npm`、逾時（120 秒）或安裝失敗就結束碼 3。
+- Cache directory: `$XDG_CACHE_HOME/email-twinread/node`, or `~/.cache/email-twinread/node` if unset.
+- Print the command to be executed first, then run it (without a shell): `npm install --prefix <cache-dir> --ignore-scripts --no-audit --no-fund validator@13.15.35 zod@4.6.7 yup@1.7.1 joi@18.3.2`.
+- Both the printed command and npm's output go to stderr; stdout is reserved for the report so `--json` can be parsed directly.
+- On success, exit with code 0 if no addresses were given; if addresses were given, proceed to compare them. If `npm` is not found, times out (120 seconds), or installation fails, exit with code 3.
 
-## 比對
+## Comparison
 
-每個地址分開比，只看可用的驗證器（skipped 的不算）。
+Compare each address independently, considering only available validators (skipped ones do not count).
 
-1. **分組**：收的一組、拒的一組。兩組都有成員是 `differ`；只有一組是 `same`（全部收或全部拒）。只比收或拒，正規化結果不影響分組。
-2. **提示**：只在 `differ` 時附上，只看地址字面。下表每一條都檢查，成立的依表格順序全部列出。「本地部分」是最後一個 `@` 之前的文字，「網域」是之後的文字，網域裡的 `。`（U+3002）、`．`（U+FF0E）、`｡`（U+FF61）先換成 `.`（IDNA 的 UTS #46 把這三個字元當成分隔點，email-validator、pydantic、joi 都接受 `user@example。com`）；地址裡沒有 `@` 時，只檢查前四條。
+1. **Grouping**: one group for accept, one group for reject. If both groups have members, the status is `differ`; if only one group has members, the status is `same` (all accept or all reject). Compare only accept vs. reject; normalization results do not affect grouping.
+2. **Notes**: attached only when `differ`, based solely on the literal address string. Check every row in the table below, and list all matching ones in table order. The "local part" is the text before the last `@`, and the "domain" is the text after it; in the domain, replace `。` (U+3002), `．` (U+FF0E), and `｡` (U+FF61) with `.` first (IDNA UTS #46 treats these three characters as label separators, and email-validator, pydantic, and joi all accept `user@example。com`); if the address contains no `@`, check only the first four rows.
 
-| 代碼 | 條件 | 說明文字 |
+| Code | Condition | Description text |
 |---|---|---|
 | `whitespace` | `s != s.strip()` | leading or trailing whitespace: some validators trim it before checking, others reject the address |
-| `display_name` | 符合 `^[^<>]*<[^<>]+@[^<>]+>\s*$` | display-name form "Name <address>": some validators extract the address, others reject the whole string |
-| `invisible` | 含 U+200B、U+200C、U+200D、U+2060、U+FEFF 任一個 | invisible character (zero-width space or similar), usually pasted in by accident |
-| `non_ascii` | 含上一條以外、碼位大於 U+007F 的字元 | non-ASCII characters: internationalized addresses need SMTPUTF8 or IDNA support, and validators differ on both |
-| `quoted_local` | 本地部分以 `"` 開頭 | quoted local part: allowed by the RFCs, rarely accepted by validators |
-| `domain_literal` | 網域以 `[` 開頭 | IP address literal instead of a domain name |
-| `ip_domain` | 網域符合 `^\d{1,3}(\.\d{1,3}){3}$` | IP address without brackets: not a valid domain name, but simple patterns accept it |
-| `dot_placement` | 本地部分以 `.` 開頭或結尾，或含 `..` | dot at the start or end of the local part, or two dots in a row: not allowed by RFC 5322, but simple patterns accept it |
-| `no_dot_domain` | 網域不含 `.`，也不以 `[` 開頭 | domain without a dot (like localhost): fine on an intranet, rejected by most server-side validators |
-| `reserved_domain` | 網域含 `.`，而且轉小寫後最後一段是 `arpa`、`invalid`、`local`、`localhost`、`onion`、`test` 其中之一 | reserved domain (.test, .local, .localhost, .invalid, .onion, .arpa): some validators reject it because it cannot receive mail on the internet |
-| `punycode` | 網域任一段（用 `.` 切）轉小寫後以 `xn--` 開頭 | punycode (IDNA) domain: some validators decode it, others reject the xn-- form |
-| `long_local` | 本地部分超過 64 個字元 | local part longer than 64 characters, the RFC 5321 limit |
-| `one_letter_tld` | 網域含 `.`，最後一段只有一個字元 | one-letter top-level domain: none exist, but pattern-based validators accept it |
+| `display_name` | matches `^[^<>]*<[^<>]+@[^<>]+>\s*$` | display-name form "Name <address>": some validators extract the address, others reject the whole string |
+| `invisible` | contains any of U+200B, U+200C, U+200D, U+2060, U+FEFF | invisible character (zero-width space or similar), usually pasted in by accident |
+| `non_ascii` | contains a character other than those in the previous row with code point greater than U+007F | non-ASCII characters: internationalized addresses need SMTPUTF8 or IDNA support, and validators differ on both |
+| `quoted_local` | local part starts with `"` | quoted local part: allowed by the RFCs, rarely accepted by validators |
+| `domain_literal` | domain starts with `[` | IP address literal instead of a domain name |
+| `ip_domain` | domain matches `^\d{1,3}(\.\d{1,3}){3}$` | IP address without brackets: not a valid domain name, but simple patterns accept it |
+| `dot_placement` | local part starts or ends with `.`, or contains `..` | dot at the start or end of the local part, or two dots in a row: not allowed by RFC 5322, but simple patterns accept it |
+| `no_dot_domain` | domain does not contain `.` and does not start with `[` | domain without a dot (like localhost): fine on an intranet, rejected by most server-side validators |
+| `reserved_domain` | domain contains `.`, and its last label lowercased is one of `arpa`, `invalid`, `local`, `localhost`, `onion`, `test` | reserved domain (.test, .local, .localhost, .invalid, .onion, .arpa): some validators reject it because it cannot receive mail on the internet |
+| `punycode` | any label of the domain (split on `.`), lowercased, starts with `xn--` | punycode (IDNA) domain: some validators decode it, others reject the xn-- form |
+| `long_local` | local part is longer than 64 characters | local part longer than 64 characters, the RFC 5321 limit |
+| `one_letter_tld` | domain contains `.` and its last label is a single character | one-letter top-level domain: none exist, but pattern-based validators accept it |
 
-3. **樣式統計**：把所有 `differ` 的地址依「哪些驗證器收」歸類，算每一類有幾個地址。排序：數量多的在前；一樣多時，在輸入裡先出現的在前。每類附最多 3 個範例地址（依輸入順序）。用途是跑一整份名單時，一眼看出差異集中在哪裡。
+3. **Pattern statistics**: group all `differ` addresses by "which validators accepted them" and count how many addresses are in each group. Sorting: larger counts first; ties broken by first appearance in the input. Attach at most 3 example addresses per group (in input order). The purpose is to see at a glance where disagreements cluster when running an entire list.
 
-## 結束碼
+## Exit codes
 
-| 碼 | 意思 |
+| Code | Meaning |
 |---|---|
-| 0 | 至少 2 個驗證器可用，每個地址都是 `same` |
-| 1 | 至少 2 個驗證器可用，有地址是 `differ` |
-| 2 | 可用的驗證器少於 2 個，無法比對 |
-| 3 | 參數錯誤：沒有地址（而且沒有 `--install-js`）、`--file` 讀不到、`--libs` 有不認得的名稱、`--install-js` 失敗。argparse 的錯誤也要回 3，不是 2 |
+| 0 | At least 2 validators are available, and every address is `same` |
+| 1 | At least 2 validators are available, and at least one address is `differ` |
+| 2 | Fewer than 2 validators are available; comparison is not possible |
+| 3 | Argument error: no addresses given (and no `--install-js`), `--file` cannot be read, `--libs` contains an unrecognized name, or `--install-js` fails. argparse errors must also return 3, not 2 |
 
-## 輸出
+## Output
 
-### 地址的寫法
+### Address formatting
 
-文字輸出裡，地址原樣印出；但如果頭尾有空白，或含 Unicode 類別 `Cc`、`Cf` 的字元（控制字元、零寬空白等看不見的字），就改成用雙引號包起來：`Cc`、`Cf` 字元寫成 `\uXXXX`（小寫 4 位十六進位），`"` 和 `\` 前面加 `\`。例如 `" user@example.com "`、`"user​@example.com"`。正規化結果也用同一個規則。JSON 輸出一律是原值。
+In text output, addresses are printed as-is; however, if an address has leading or trailing whitespace, or contains characters in Unicode categories `Cc` or `Cf` (control characters, zero-width spaces, and other invisible characters), wrap it in double quotes instead: escape `Cc` and `Cf` characters as `\uXXXX` (lowercase 4-digit hex), and prepend `\` to `"` and `\`. For example, `" user@example.com "`, `"user​@example.com"`. Normalized values follow the same rule. JSON output always uses raw values.
 
-### 文字（預設）
+### Text (default)
 
-`email-twinread a..b@example.com`（所有驗證器都可用時）：
+`email-twinread a..b@example.com` (when all validators are available):
 
 ```
 email-twinread 0.1.0
@@ -148,14 +148,14 @@ DIFF  a..b@example.com  accepted by 2 of 8
 1 of 1 inputs checked differently.
 ```
 
-`email-twinread USER@EXAMPLE.COM ' user@example.com ' a..b@example.com .user@example.com user@example..com`：每個地址之間空一行，第一個印成：
+`email-twinread USER@EXAMPLE.COM ' user@example.com ' a..b@example.com .user@example.com user@example..com`: separate each address with a blank line; the first is printed as:
 
 ```
 SAME  USER@EXAMPLE.COM  accepted by all 8
   normalized: USER@example.com (email-validator, pydantic)
 ```
 
-第二個的 DIFF 標題和收下那行是：
+The DIFF header and accepted lines for the second one are:
 
 ```
 DIFF  " user@example.com "  accepted by 2 of 8
@@ -163,7 +163,7 @@ DIFF  " user@example.com "  accepted by 2 of 8
   normalized: user@example.com (pydantic, html5)
 ```
 
-最後一個印成 `SAME  user@example..com  rejected by all 8`，下面不印錯誤訊息（JSON 裡有）。結尾：
+The last one is printed as `SAME  user@example..com  rejected by all 8`, with no error messages underneath (they are in JSON). Ending:
 
 ```
 patterns among inputs checked differently:
@@ -173,14 +173,14 @@ patterns among inputs checked differently:
 3 of 5 inputs checked differently.
 ```
 
-- `checked by:` 每個驗證器寫成 `名稱 版本`，`html5` 寫成 `html5 (HTML Living Standard)`。`skipped:` 那行格式是 `名稱 (reason)`，用逗號分隔；沒有就印 `none`。
-- DIFF 的順序：標題 → `accepted:`（標準順序）→ `normalized:`（若有）→ `rejected:` 加每個驗證器一行 `     名稱: error`（標準順序）→ 每個提示一行 `  note: 說明文字`。
-- `normalized:` 一個不同的值一行：`  normalized: <值> (<驗證器，標準順序>)`；多個值時，依各值第一個驗證器在標準順序的位置排。只列收下而且值和輸入不同的驗證器。SAME 全收時也要列。
-- SAME：全收是 `SAME  <地址>  accepted by all N`，全拒是 `SAME  <地址>  rejected by all N`，N 是可用的驗證器數。
-- 樣式統計：輸入至少 2 個、而且有 `differ` 時才印。每類一行：收的數量 ≤ 拒的數量時寫 `accepted only by <收的驗證器>`，否則寫 `rejected only by <拒的驗證器>`；數字靠右對齊到最大數字的寬度。
-- 最後一行 `K of M inputs checked differently.`。
+- `checked by:` writes each validator as `<name> <version>`, with `html5` written as `html5 (HTML Living Standard)`. The `skipped:` line uses `<name> (<reason>)`, comma-separated; if none, print `none`.
+- Order for DIFF: header → `accepted:` (standard order) → `normalized:` (if any) → `rejected:` followed by one line per validator `     <name>: <error>` (standard order) → one line per note `  note: <description text>`.
+- `normalized:` uses one line per distinct value: `  normalized: <value> (<validators, standard order>)`; when there are multiple values, order them by the position of each value's first validator in standard order. List only validators that accepted and returned a value different from the input. Also include this on SAME when all accept.
+- SAME: when all accept, `SAME  <address>  accepted by all N`; when all reject, `SAME  <address>  rejected by all N`, where N is the number of available validators.
+- Pattern statistics: print only when there are at least 2 inputs and at least one `differ`. One line per group: if the number of accepting validators ≤ the number of rejecting validators, write `accepted only by <accepting validators>`, otherwise write `rejected only by <rejecting validators>`; right-align counts to the width of the largest count.
+- Final line: `K of M inputs checked differently.`.
 
-### JSON（`--json`）
+### JSON (`--json`)
 
 ```json
 {
@@ -199,25 +199,25 @@ patterns among inputs checked differently:
 }
 ```
 
-- `libraries` 照標準順序，`status` 是 `ok` 或 `skipped`。`accepted`、`rejected` 照標準順序。
-- `errors`：每個拒絕的驗證器一筆（`same` 全拒時也有）。`normalized`：只有收下而且值和輸入不同的驗證器。`notes`：`same` 時是空陣列。
-- `patterns` 照上面的排序，沒有 `differ` 時是空陣列。
+- `libraries` is in standard order, with `status` set to `ok` or `skipped`. `accepted` and `rejected` are in standard order.
+- `errors`: one entry per rejecting validator (including when `same` with all rejecting). `normalized`: only validators that accepted and returned a value different from the input. `notes`: empty array when `same`.
+- `patterns` follows the sorting above, and is an empty array when there is no `differ`.
 
-## 測試
+## Tests
 
-- `tests/test_libs.py`：`expected.json` 的每個案例，每個驗證器都跑一次，比對 `ok`、`normalized`、`error` 三項全部相同。Node 函式庫從 `tests/` 找，找不到 `node` 或函式庫時 skip 並寫原因；**環境變數 `CI` 有設時，skip 改成 fail**（CI 上每個函式庫都裝了，skip 代表搜尋路徑壞了）。
-- `tests/test_compare.py`：用合成資料測分組、每一種提示（成立和不成立各一個例子）、樣式統計的分類、排序與範例上限、地址的寫法（頭尾空白、零寬空白、引號和反斜線）。
-- `tests/test_cli.py`：結束碼 0、1、2、3；上面兩個文字範例逐字比對（`checked by:` 那行除外）；JSON 結構；`--file -` 從 stdin 讀（含頭尾空白的行要原樣保留）；`--libs` 名稱錯誤、`--file` 不存在都回 3；`--libs zod,pydantic` 只跑這兩個；`--install-js` 失敗時 stdout 是空的。
-- CI 和發布的 workflow 已備好（見上），測試要能在那個環境全部通過、沒有 skip。
+- `tests/test_libs.py`: run every validator on every case in `expected.json`, checking that `ok`, `normalized`, and `error` all match exactly. Resolve Node libraries from `tests/`; if `node` or a library is not found, skip with a reason; **when the `CI` environment variable is set, fail instead of skipping** (every library is installed on CI, so a skip means the search path is broken).
+- `tests/test_compare.py`: use synthetic data to test grouping, every note type (one matching and one non-matching example each), pattern statistics grouping, sorting, and example cap, and address formatting (leading/trailing whitespace, zero-width space, quotes, and backslashes).
+- `tests/test_cli.py`: exit codes 0, 1, 2, 3; verbatim comparison against the two text examples above (except the `checked by:` line); JSON structure; `--file -` reading from stdin (lines with leading/trailing whitespace must be preserved as-is); invalid `--libs` name and nonexistent `--file` both return 3; `--libs zod,pydantic` runs only those two; stdout is empty when `--install-js` fails.
+- CI and publish workflows are already set up (see above); all tests must pass in that environment with no skips.
 
 ## Agent skill
 
-`skills/email-twinread/SKILL.md`（英文），frontmatter 有 `name` 和 `description`。內容：
-- 什麼時候用：做註冊、登入、邀請表單；前端和後端用不同的 email 驗證器；要換驗證器或升級 zod、pydantic、Django；匯入舊的會員名單；回報「合法的地址被拒」或「前端過了、後端報錯」。
-- 怎麼跑：`uvx email-twinread '<address>'`；要比 JS 驗證器先跑一次 `uvx email-twinread --install-js`，或在已經裝了那些函式庫的專案資料夾裡執行。只比專案實際用的兩個時用 `--libs`。名單用 `--file`。
-- 怎麼讀結果、樣式統計和結束碼。
-- 修正原則：前後端用同一套規則，或以後端為準並把後端的錯誤訊息顯示給使用者；兩端都先去掉頭尾空白再驗證；明確決定要不要收國際化地址；用正規化後的值判斷是不是同一個帳號；測試帳號用 `example.com` 這類網域，不要用 `.test`（email-validator 和 pydantic 會拒）。
+`skills/email-twinread/SKILL.md` (in English), with `name` and `description` in frontmatter. Contents:
+- When to use: building signup, login, or invitation forms; frontend and backend use different email validators; switching validators or upgrading zod, pydantic, or Django; importing legacy member lists; investigating reports of "a valid address was rejected" or "passed frontend, failed on backend".
+- How to run: `uvx email-twinread '<address>'`; to compare JS validators, run `uvx email-twinread --install-js` once beforehand, or run inside a project directory that already has those libraries installed. Use `--libs` to compare only the two your project actually uses. Use `--file` for a list.
+- How to read the results, pattern statistics, and exit codes.
+- Fix principles: use the same rules on frontend and backend, or treat the backend as authoritative and show backend error messages to the user; strip leading and trailing whitespace on both sides before validating; make an explicit decision on whether to accept internationalized addresses; use the normalized value to decide whether two addresses represent the same account; use domains like `example.com` for test accounts rather than `.test` (email-validator and pydantic reject it).
 
 ## README
 
-英文。開頭一句話說明，接著用實際執行的輸出示範 `a..b@example.com`、`dev@myapp.test`、`"user​@example.com"`（零寬空白）三個例子，以及一個 `--file` 名單的樣式統計（**輸出要貼實際跑出來的，不可以手寫**）；再寫安裝、選項、結束碼、`--install-js`、`html5` 是怎麼實作的（規格的 sanitization 加正規表示式，12-11 用 Chrome 實測一致）、不支援的東西和原因、版本會影響結果。
+In English. Open with a one-sentence summary, then demonstrate with real execution output three examples—`a..b@example.com`, `dev@myapp.test`, and `"user​@example.com"` (zero-width space)—plus pattern statistics from a `--file` list (**paste actual output from running the tool; do not write it by hand**); then cover installation, options, exit codes, `--install-js`, how `html5` is implemented (spec sanitization plus regular expression, verified to match Chrome on 12-11), what is not supported and why, and that versions affect results.
