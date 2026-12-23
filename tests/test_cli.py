@@ -303,6 +303,27 @@ def test_json_structure(capsys):
     assert report["summary"] == {"inputs": 3, "differ": 2, "exit_code": 1}
 
 
+@pytest.mark.parametrize(
+    "address, accepted, codes",
+    [
+        ("a..b@example.com", ["html5"], ["dot_placement"]),
+        (".user+tag@example.com", ["html5"], ["dot_placement"]),
+        ("user+tag.@example.com", ["html5"], ["dot_placement"]),
+        ("user+tag@example.com", ["email-validator", "pydantic", "django", "html5"], []),
+        (" .user@example.com", ["html5"], ["whitespace", "dot_placement"]),
+        ('"a..b"@example.com', ["django"], ["quoted_local"]),
+        ("J..R <user+tag@example.com>", ["pydantic"], ["display_name"]),
+    ],
+)
+def test_dots_and_plus_tags_with_real_validators(capsys, address, accepted, codes):
+    code, out, err = run(capsys, "--json", "--libs", "email-validator,pydantic,django,html5", address)
+    entry = json.loads(out)["inputs"][0]
+    assert err == ""
+    assert entry["accepted"] == accepted
+    assert [note["code"] for note in entry["notes"]] == codes
+    assert code == (1 if entry["rejected"] else 0)
+
+
 def test_file_from_stdin_keeps_whitespace(capsys, monkeypatch):
     stdin = " user@example.com \r\n\r\n\tuser@example.com\nUSER@EXAMPLE.COM"
     code, out, _ = run(

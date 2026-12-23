@@ -101,7 +101,7 @@ Compare each address independently, considering only available validators (skipp
 | `quoted_local` | local part starts with `"` | quoted local part: allowed by the RFCs, rarely accepted by validators |
 | `domain_literal` | domain starts with `[` | IP address literal instead of a domain name |
 | `ip_domain` | domain matches `^\d{1,3}(\.\d{1,3}){3}$` | IP address without brackets: not a valid domain name, but simple patterns accept it |
-| `dot_placement` | local part starts or ends with `.`, or contains `..` | dot at the start or end of the local part, or two dots in a row: not allowed by RFC 5322, but simple patterns accept it |
+| `dot_placement` | local part starts or ends with `.`, or contains `..`; checked after the `html5` value sanitization, ignoring dots inside quoted strings (`"a..b"@example.com`), and, for the display-name form, only on the address inside `<...>` | dot at the start or end of the local part, or two dots in a row: not allowed by RFC 5322, but simple patterns accept it |
 | `no_dot_domain` | domain does not contain `.` and does not start with `[` | domain without a dot (like localhost): fine on an intranet, rejected by most server-side validators |
 | `reserved_domain` | domain contains `.`, and its last label lowercased is one of `arpa`, `invalid`, `local`, `localhost`, `onion`, `test` | reserved domain (.test, .local, .localhost, .invalid, .onion, .arpa): some validators reject it because it cannot receive mail on the internet |
 | `punycode` | any label of the domain (split on `.`), lowercased, starts with `xn--` | punycode (IDNA) domain: some validators decode it, others reject the xn-- form |

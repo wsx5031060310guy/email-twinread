@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Do not attach the `dot_placement` note for dots inside a quoted local part (`"a..b"@example.com`) or in a display name (`J..R <user@example.com>`).
+- Attach the `dot_placement` note when whitespace or line breaks that browsers strip hide the misplaced dot (` .user@example.com`).
+
 ## [0.2.1] - 2026-12-12
 
 ### Fixed

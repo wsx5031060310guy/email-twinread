@@ -3,7 +3,7 @@
 import re
 import unicodedata
 
-from .libs import LIBS
+from .libs import LIBS, html5_sanitize
 
 INVISIBLE = {"​", "‌", "‍", "⁠", "﻿"}
 RESERVED_TLDS = {"arpa", "invalid", "local", "localhost", "onion", "test"}
@@ -25,9 +25,19 @@ NOTES = {
 }
 
 _DISPLAY_NAME = re.compile(r"^[^<>]*<[^<>]+@[^<>]+>\s*$")
+_QUOTED_STRING = re.compile(r'"(?:[^"\\]|\\.)*"', re.DOTALL)
 _IP_DOMAIN = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$", re.ASCII)
 # IDNA (UTS #46) treats the ideographic and fullwidth full stops as label separators.
 _IDNA_DOTS = str.maketrans({"。": ".", "．": ".", "｡": "."})
+
+
+def _misplaced_dot(s):
+    """Whether the local part has a leading, trailing or doubled dot outside quoted strings."""
+    if _DISPLAY_NAME.search(s):
+        s = s.partition("<")[2]
+    # Browsers drop line breaks and outer whitespace first, so " .user@..." is checked as ".user@...".
+    local = _QUOTED_STRING.sub("q", html5_sanitize(s).rpartition("@")[0])
+    return local.startswith(".") or local.endswith(".") or ".." in local
 
 
 def note_codes(s):
@@ -46,7 +56,7 @@ def note_codes(s):
             ("quoted_local", local.startswith('"')),
             ("domain_literal", domain.startswith("[")),
             ("ip_domain", bool(_IP_DOMAIN.fullmatch(domain))),
-            ("dot_placement", local.startswith(".") or local.endswith(".") or ".." in local),
+            ("dot_placement", _misplaced_dot(s)),
             ("no_dot_domain", "." not in domain and not domain.startswith("[")),
             ("reserved_domain", "." in domain and last.lower() in RESERVED_TLDS),
             ("punycode", any(label.lower().startswith("xn--") for label in domain.split("."))),

@@ -69,6 +69,47 @@ def test_notes_in_table_order_and_last_at_sign():
     assert note_codes("a@b.c") == ["one_letter_tld"]
 
 
+@pytest.mark.parametrize(
+    "address, hit",
+    [
+        # dots inside a quoted string are ordinary characters (RFC 5322)
+        ('"a..b"@example.com', False),
+        ('".a+tag."@example.com', False),
+        (r'"a\"..b"@example.com', False),
+        # dots around quoted strings are still misplaced
+        ('"a".."b"@example.com', True),
+        ('."a"@example.com', True),
+        ('"a..b@example.com', True),  # unclosed quote
+        # whitespace that the browser strips does not hide a misplaced dot
+        (" .user@example.com", True),
+        ("\t.user+tag@example.com ", True),
+        ("user.\n@example.com", True),
+        ("a.\r\n.b@example.com", True),
+        (" user@example.com ", False),
+        # only the address counts, not the display name
+        ("J..R <user@example.com>", False),
+        (".J <user+tag@example.com>", False),
+        ('"J..R" <user@example.com>', False),
+        ("User <a..b@example.com>", True),
+        ("User <.user@example.com> ", True),
+        ("User <user.@example.com>", True),
+        # plus tags: "+" separates nothing as far as dots are concerned
+        ("user+tag@example.com", False),
+        ("+tag@example.com", False),
+        ("a.+b@example.com", False),
+        ("a+.b@example.com", False),
+        ("a+b..c@example.com", True),
+        (".a+tag@example.com", True),
+        ("a+tag.@example.com", True),
+        # dots in the domain are not part of the local part
+        ("user+tag@.example.com", False),
+        ("user@example.com.", False),
+    ],
+)
+def test_dot_placement_boundaries(address, hit):
+    assert ("dot_placement" in note_codes(address)) is hit
+
+
 def test_unclosed_quote_still_marks_quoted_local():
     assert note_codes('"john@example.com') == ["quoted_local"]
 
