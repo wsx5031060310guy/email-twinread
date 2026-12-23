@@ -54,6 +54,9 @@ def test_notes_only_when_differ():
         ("reserved_domain", "admin@printer.local", "admin@local.example.com"),
         ("punycode", "user@XN--fsqu00a.xn--4rr99v", "user@axn--example.com"),
         ("long_local", "a" * 65 + "@example.com", "a" * 64 + "@example.com"),
+        ("fullwidth_at", "user＠x@example.com", "usér@example.com"),
+        ("long_address", "user@" + "b." * 123 + "com" + "c", "user@" + "b." * 123 + "com"),
+        ("hyphen_label", "user@example-.com", "user@ex-am--ple.com"),
         ("one_letter_tld", "user@example.c", "user@example.co"),
     ],
 )
@@ -108,6 +111,88 @@ def test_notes_in_table_order_and_last_at_sign():
 )
 def test_dot_placement_boundaries(address, hit):
     assert ("dot_placement" in note_codes(address)) is hit
+
+
+@pytest.mark.parametrize(
+    "address, hit",
+    [
+        ("a" * 64 + "@example.com", False),
+        ("a" * 65 + "@example.com", True),
+        # whitespace and display names are not part of the local part
+        (" " + "a" * 64 + "@example.com", False),
+        (" " + "a" * 65 + "@example.com", True),
+        ("Long Name " * 7 + "<user@example.com>", False),
+        ("User <" + "a" * 64 + "@example.com>", False),
+        ("User <" + "a" * 65 + "@example.com>", True),
+        # RFC 5321 limits octets, not characters
+        ("é" * 32 + "@example.com", False),
+        ("é" * 33 + "@example.com", True),
+    ],
+)
+def test_long_local_boundaries(address, hit):
+    assert ("long_local" in note_codes(address)) is hit
+
+
+def _address_of_length(n):
+    address = "user@" + "b" * 60 + "." + "c" * 60 + "." + "d" * 60 + "."
+    return address + "e" * (n - len(address) - 4) + ".com"
+
+
+@pytest.mark.parametrize(
+    "address, hit",
+    [
+        (_address_of_length(254), False),
+        (_address_of_length(255), True),
+        (" " + _address_of_length(254) + " ", False),
+        (" " + _address_of_length(255), True),
+        ("User <" + _address_of_length(254) + ">", False),
+        ("User <" + _address_of_length(255) + "> ", True),
+        # 254 characters, 255 octets
+        ("é" + _address_of_length(254)[1:], True),
+    ],
+)
+def test_long_address_boundaries(address, hit):
+    assert ("long_address" in note_codes(address)) is hit
+    assert "long_local" not in note_codes(address)
+
+
+@pytest.mark.parametrize(
+    "address, hit",
+    [
+        ("user@-example.com", True),
+        ("user@example-.com", True),
+        ("user@sub.-example.com", True),
+        ("user@example.com-", True),
+        ("user@-localhost", True),
+        ("user@-example。com", True),
+        ("user@example-。com", True),
+        ("user@example.com- ", True),
+        ("User <user@example.com->", True),
+        ("user@my-example.com", False),
+        ("user@xn--fsqu00a.com", False),
+        ("-user-@example.com", False),
+        ("-User- <user@example.com>", False),
+        ("user@[-1.2.3.4-]", False),
+        ("user@", False),
+    ],
+)
+def test_hyphen_label_boundaries(address, hit):
+    assert ("hyphen_label" in note_codes(address)) is hit
+
+
+def test_lone_surrogates_do_not_break_length_checks():
+    # undecodable command-line bytes arrive as lone surrogates
+    assert note_codes("\udcff@example.com") == ["non_ascii"]
+
+
+def test_fullwidth_at_is_not_the_separator():
+    # checked without an ASCII "@" too, and never treated as one
+    assert note_codes("user＠example.com") == ["non_ascii", "fullwidth_at"]
+    assert note_codes("user＠-example.com") == ["non_ascii", "fullwidth_at"]
+    assert note_codes("user@a＠example.com") == ["non_ascii", "fullwidth_at"]
+    assert note_codes("a@b@example.com") == []
+    # in a display name it is ordinary text
+    assert note_codes("J＠R <user@example.com>") == ["display_name", "non_ascii"]
 
 
 def test_unclosed_quote_still_marks_quoted_local():

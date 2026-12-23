@@ -90,7 +90,7 @@ Tested 18 addresses in Chrome 158 on 12-11: `<input type="email">`'s `validity.v
 Compare each address independently, considering only available validators (skipped ones do not count).
 
 1. **Grouping**: one group for accept, one group for reject. If both groups have members, the status is `differ`; if only one group has members, the status is `same` (all accept or all reject). Compare only accept vs. reject; normalization results do not affect grouping.
-2. **Notes**: attached only when `differ`, based solely on the literal address string. Check every row in the table below, and list all matching ones in table order. The "local part" is the text before the last `@`, and the "domain" is the text after it; in the domain, replace `。` (U+3002), `．` (U+FF0E), and `｡` (U+FF61) with `.` first (IDNA UTS #46 treats these three characters as label separators, and email-validator, pydantic, and joi all accept `user@example。com`); if the address contains no `@`, check only the first four rows.
+2. **Notes**: attached only when `differ`, based solely on the literal address string. Check every row in the table below, and list all matching ones in table order. The "local part" is the text before the last `@`, and the "domain" is the text after it; in the domain, replace `。` (U+3002), `．` (U+FF0E), and `｡` (U+FF61) with `.` first (IDNA UTS #46 treats these three characters as label separators, and email-validator, pydantic, and joi all accept `user@example。com`); if the address contains no `@`, check only the first five rows. The "bare address" is the address after the `html5` value sanitization, reduced to the part inside `<...>` for the display-name form.
 
 | Code | Condition | Description text |
 |---|---|---|
@@ -98,6 +98,7 @@ Compare each address independently, considering only available validators (skipp
 | `display_name` | matches `^[^<>]*<[^<>]+@[^<>]+>\s*$` | display-name form "Name <address>": some validators extract the address, others reject the whole string |
 | `invisible` | contains any of U+200B, U+200C, U+200D, U+2060, U+FEFF | invisible character (zero-width space or similar), usually pasted in by accident |
 | `non_ascii` | contains a character other than those in the previous row with code point greater than U+007F | non-ASCII characters: internationalized addresses need SMTPUTF8 or IDNA support, and validators differ on both |
+| `fullwidth_at` | bare address contains `＠` (U+FF20) | fullwidth at sign (＠, U+FF20): looks like @ but does not separate the local part from the domain |
 | `quoted_local` | local part starts with `"` | quoted local part: allowed by the RFCs, rarely accepted by validators |
 | `domain_literal` | domain starts with `[` | IP address literal instead of a domain name |
 | `ip_domain` | domain matches `^\d{1,3}(\.\d{1,3}){3}$` | IP address without brackets: not a valid domain name, but simple patterns accept it |
@@ -105,7 +106,9 @@ Compare each address independently, considering only available validators (skipp
 | `no_dot_domain` | domain does not contain `.` and does not start with `[` | domain without a dot (like localhost): fine on an intranet, rejected by most server-side validators |
 | `reserved_domain` | domain contains `.`, and its last label lowercased is one of `arpa`, `invalid`, `local`, `localhost`, `onion`, `test` | reserved domain (.test, .local, .localhost, .invalid, .onion, .arpa): some validators reject it because it cannot receive mail on the internet |
 | `punycode` | any label of the domain (split on `.`), lowercased, starts with `xn--` | punycode (IDNA) domain: some validators decode it, others reject the xn-- form |
-| `long_local` | local part is longer than 64 characters | local part longer than 64 characters, the RFC 5321 limit |
+| `hyphen_label` | any label of the bare address's domain (split on `.`) starts or ends with `-`; not checked when the domain starts with `[` | domain label starting or ending with a hyphen: not allowed in host names, but some patterns accept it |
+| `long_local` | local part of the bare address is longer than 64 bytes in UTF-8 | local part longer than 64 characters (counted as UTF-8 bytes), the RFC 5321 limit |
+| `long_address` | bare address is longer than 254 bytes in UTF-8 | address longer than 254 characters (counted as UTF-8 bytes), the RFC 5321 limit |
 | `one_letter_tld` | domain contains `.` and its last label is a single character | one-letter top-level domain: none exist, but pattern-based validators accept it |
 
 3. **Pattern statistics**: group all `differ` addresses by "which validators accepted them" and count how many addresses are in each group. Sorting: larger counts first; ties broken by first appearance in the input. Attach at most 3 example addresses per group (in input order). The purpose is to see at a glance where disagreements cluster when running an entire list.

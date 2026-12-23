@@ -324,6 +324,39 @@ def test_dots_and_plus_tags_with_real_validators(capsys, address, accepted, code
     assert code == (1 if entry["rejected"] else 0)
 
 
+_LONG_DOMAIN = ".".join(["b" * 61] * 3)
+_PY = ["email-validator", "pydantic", "django"]
+
+
+@pytest.mark.parametrize(
+    "address, accepted, codes",
+    [
+        ("a" * 64 + "@example.com", [*_PY, "validator", "zod", "yup", "joi", "html5"], []),
+        ("a" * 65 + "@example.com", [*_PY, "zod", "yup", "html5"], ["long_local"]),
+        (" " + "a" * 64 + "@example.com", ["pydantic", "html5"], ["whitespace"]),
+        ("L" * 70 + " <user@example.com>", ["pydantic"], ["display_name"]),
+        # 254 and 255 characters in total
+        ("a" * 64 + "@" + _LONG_DOMAIN + ".com", [*_PY, "validator", "zod", "yup", "joi", "html5"], []),
+        ("a" * 64 + "@" + _LONG_DOMAIN + ".info", ["django", "zod", "yup", "html5"], ["long_address"]),
+        ("user@-example.com", [], []),  # rejected by all: same, so no notes
+        ("user@example-.com", ["zod"], ["hyphen_label"]),
+        ("user＠example.com", [], []),
+        ("user@a＠example.com", ["django"], ["non_ascii", "fullwidth_at"]),
+    ],
+)
+def test_length_hyphen_and_fullwidth_at_with_real_validators(capsys, address, accepted, codes):
+    code, out, err = run(capsys, "--json", address)
+    report = json.loads(out)
+    skipped = [lib["name"] for lib in report["libraries"] if lib["status"] != "ok"]
+    if skipped:
+        (pytest.fail if os.environ.get("CI") else pytest.skip)(f"validators unavailable: {skipped}")
+    entry = report["inputs"][0]
+    assert err == ""
+    assert entry["accepted"] == accepted
+    assert [note["code"] for note in entry["notes"]] == codes
+    assert code == (1 if entry["accepted"] and entry["rejected"] else 0)
+
+
 def test_file_from_stdin_keeps_whitespace(capsys, monkeypatch):
     stdin = " user@example.com \r\n\r\n\tuser@example.com\nUSER@EXAMPLE.COM"
     code, out, _ = run(
