@@ -10,6 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Do not attach the `dot_placement` note for dots inside a quoted local part (`"a..b"@example.com`) or in a display name (`J..R <user@example.com>`).
 - Attach the `dot_placement` note when whitespace or line breaks that browsers strip hide the misplaced dot (` .user@example.com`).
+- Do not count outer whitespace or a display name toward the 64-character limit of the `long_local` note, and count UTF-8 bytes instead of characters.
+
+### Added
+
+- `long_address` note for addresses longer than 254 characters.
+- `hyphen_label` note for domain labels that start or end with a hyphen (`user@example-.com`).
+- `fullwidth_at` note for the fullwidth at sign (`user@a＠example.com`).
 
 ## [0.2.1] - 2026-12-12
 

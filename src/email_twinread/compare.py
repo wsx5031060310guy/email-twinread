@@ -13,6 +13,7 @@ NOTES = {
     "display_name": 'display-name form "Name <address>": some validators extract the address, others reject the whole string',
     "invisible": "invisible character (zero-width space or similar), usually pasted in by accident",
     "non_ascii": "non-ASCII characters: internationalized addresses need SMTPUTF8 or IDNA support, and validators differ on both",
+    "fullwidth_at": "fullwidth at sign (＠, U+FF20): looks like @ but does not separate the local part from the domain",
     "quoted_local": "quoted local part: allowed by the RFCs, rarely accepted by validators",
     "domain_literal": "IP address literal instead of a domain name",
     "ip_domain": "IP address without brackets: not a valid domain name, but simple patterns accept it",
@@ -20,7 +21,9 @@ NOTES = {
     "no_dot_domain": "domain without a dot (like localhost): fine on an intranet, rejected by most server-side validators",
     "reserved_domain": "reserved domain (.test, .local, .localhost, .invalid, .onion, .arpa): some validators reject it because it cannot receive mail on the internet",
     "punycode": "punycode (IDNA) domain: some validators decode it, others reject the xn-- form",
-    "long_local": "local part longer than 64 characters, the RFC 5321 limit",
+    "hyphen_label": "domain label starting or ending with a hyphen: not allowed in host names, but some patterns accept it",
+    "long_local": "local part longer than 64 characters (counted as UTF-8 bytes), the RFC 5321 limit",
+    "long_address": "address longer than 254 characters (counted as UTF-8 bytes), the RFC 5321 limit",
     "one_letter_tld": "one-letter top-level domain: none exist, but pattern-based validators accept it",
 }
 
@@ -31,36 +34,51 @@ _IP_DOMAIN = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$", re.ASCII)
 _IDNA_DOTS = str.maketrans({"。": ".", "．": ".", "｡": "."})
 
 
-def _misplaced_dot(s):
-    """Whether the local part has a leading, trailing or doubled dot outside quoted strings."""
+def _bare_address(s):
+    """The address itself, without a display name, line breaks or outer whitespace."""
     if _DISPLAY_NAME.search(s):
-        s = s.partition("<")[2]
+        s = s.partition("<")[2].rpartition(">")[0]
     # Browsers drop line breaks and outer whitespace first, so " .user@..." is checked as ".user@...".
-    local = _QUOTED_STRING.sub("q", html5_sanitize(s).rpartition("@")[0])
+    return html5_sanitize(s)
+
+
+def _octets(s):
+    return len(s.encode("utf-8", "replace"))  # "replace": undecodable arguments hold lone surrogates
+
+
+def _misplaced_dot(local):
+    """Whether the local part has a leading, trailing or doubled dot outside quoted strings."""
+    local = _QUOTED_STRING.sub("q", local)
     return local.startswith(".") or local.endswith(".") or ".." in local
 
 
 def note_codes(s):
     """Return the note codes that apply to the address, in table order."""
+    address = _bare_address(s)
     checks = [
         ("whitespace", s != s.strip()),
         ("display_name", bool(_DISPLAY_NAME.search(s))),
         ("invisible", any(c in INVISIBLE for c in s)),
         ("non_ascii", any(ord(c) > 0x7F and c not in INVISIBLE for c in s)),
+        ("fullwidth_at", "＠" in address),
     ]
     if "@" in s:
         local, _, domain = s.rpartition("@")
         domain = domain.translate(_IDNA_DOTS)
         last = domain.split(".")[-1]
+        bare_local, _, bare_domain = address.rpartition("@")
+        bare_labels = [] if bare_domain.startswith("[") else bare_domain.translate(_IDNA_DOTS).split(".")
         checks += [
             ("quoted_local", local.startswith('"')),
             ("domain_literal", domain.startswith("[")),
             ("ip_domain", bool(_IP_DOMAIN.fullmatch(domain))),
-            ("dot_placement", _misplaced_dot(s)),
+            ("dot_placement", _misplaced_dot(bare_local)),
             ("no_dot_domain", "." not in domain and not domain.startswith("[")),
             ("reserved_domain", "." in domain and last.lower() in RESERVED_TLDS),
             ("punycode", any(label.lower().startswith("xn--") for label in domain.split("."))),
-            ("long_local", len(local) > 64),
+            ("hyphen_label", any(label.startswith("-") or label.endswith("-") for label in bare_labels)),
+            ("long_local", _octets(bare_local) > 64),
+            ("long_address", _octets(address) > 254),
             ("one_letter_tld", "." in domain and len(last) == 1),
         ]
     return [code for code, hit in checks if hit]
