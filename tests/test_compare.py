@@ -1,5 +1,7 @@
 """Grouping, notes, patterns and address display, on synthetic data."""
 
+import time
+
 import pytest
 
 from email_twinread.compare import build_report, compare_input, display, note_codes, patterns
@@ -542,3 +544,27 @@ def test_display_name_boundaries(address, codes):
 )
 def test_trailing_dot_boundaries(address, codes):
     assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        # browsers remove the line break, so html5 checks (and accepts) user@127.0.0.1
+        ("user@127.0.0.\n1", ["line_break", "ip_domain"]),
+        ("user@127.0\r.0.1", ["line_break", "ip_domain"]),
+        ("user@\r\n127.0.0.1", ["line_break", "ip_domain"]),
+        ("user@127.\n0.\r\n0.1 ", ["whitespace", "line_break", "ip_domain"]),
+    ],
+)
+def test_line_break_does_not_hide_ip_domain(address, codes):
+    assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize("domain", ["example.com", "127.0.0.1", "127.0.\n0.1"])
+def test_many_trailing_line_breaks_are_checked_in_linear_time(domain):
+    address = f"user@{domain}" + "\r\n" * 50_000
+    start = time.perf_counter()
+    codes = note_codes(address)
+    elapsed = time.perf_counter() - start
+    assert codes == ["whitespace"] + (["line_break"] if "\n" in domain else [])
+    assert elapsed < 2  # milliseconds when linear, over 10 seconds when quadratic

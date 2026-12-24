@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Do not treat the text of a comment as part of the address (`user(..)@example.com`, `user@example.com(a@b)`).
 - Attach the `display_name` note when the quoted local part contains angle brackets (`Name <"a>b"@example.com>`).
 - Attach the `reserved_domain` and `one_letter_tld` notes when a dot follows the top-level domain (`dev@myapp.test。`).
+- Attach the `ip_domain` note when a line break splits the IP address (`user@127.0.0.\n1`).
+- Say in the `line_break` note that validator.js accepts a line break in a quoted local part (`"a\nb"@example.com`).
 
 ### Added
 
