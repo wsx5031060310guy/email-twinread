@@ -560,6 +560,13 @@ def test_single_label_ip_and_outer_whitespace_addresses_are_explained(capsys):
         ("user@ｘｎ--bcher-kva.de", [*_PY, "joi"], ["non_ascii", "punycode"]),
         ("dev@myapp.ｔｅｓｔ", ["django"], ["non_ascii", "reserved_domain"]),
         ("user@example.ﬁ", ["email-validator", "pydantic", "joi"], ["non_ascii"]),
+        # comments, display names and a dot at the end of the domain
+        ("user(note)@example.com", [], []),
+        ("Name <a@example.com>", ["pydantic"], ["display_name"]),
+        ("Name <a@example.com.>", [], []),
+        ("a@example.com.", [], []),
+        ("a@example.com。", ["django", "validator"], ["non_ascii", "trailing_dot"]),
+        ("dev@myapp.test。", ["django", "validator"], ["non_ascii", "trailing_dot", "reserved_domain"]),
     ],
 )
 def test_control_characters_at_signs_and_idn_with_real_validators(capsys, address, accepted, codes):

@@ -460,3 +460,85 @@ def test_at_signs_and_angle_brackets_in_quoted_display_name(address, codes):
 )
 def test_internationalized_domain_boundaries(address, codes):
     assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        ("user(note)@example.com", ["comment"]),
+        ("(note)user@example.com", ["comment"]),
+        ("user@example.com (note)", ["comment"]),
+        ("user@(note)example.com", ["comment"]),
+        ("user(a(b)c)@example.com", ["comment"]),
+        (r"user(a\)b)@example.com", ["comment"]),
+        # the text of a comment is not part of the address
+        ("user(..)@example.com", ["comment"]),
+        ("user(a@b)@example.com", ["comment"]),
+        ("user@example.com(a@b)", ["comment"]),
+        ("user(" + "n" * 260 + ")@example.com", ["comment"]),
+        ("us(note)er.@example.com", ["comment", "dot_placement"]),
+        ("dev@myapp.test(note)", ["comment", "reserved_domain"]),
+        ("user@127.0.0.1(note)", ["comment", "ip_domain"]),
+        ("user@localhost(a.b)", ["comment", "no_dot_domain"]),
+        ("Name (note) <user@example.com>", ["display_name", "comment"]),
+        ("Name <user@example.com> (a <b>)", ["display_name", "comment"]),
+        # parentheses inside quotes, or without a partner, are not comments
+        ('"a(b)"@example.com', ["quoted_local"]),
+        (r'"a\"(b)"@example.com', ["quoted_local"]),
+        ('"Name (note)" <user@example.com>', ["display_name"]),
+        ("user(note@example.com", []),
+        ("user)note(@example.com", []),
+        ("(user@example.com)", []),
+    ],
+)
+def test_comment_boundaries(address, codes):
+    assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        ("Name <a@example.com>", ["display_name"]),
+        ("<a@example.com>", ["display_name"]),
+        # angle brackets inside a quoted local part do not end the address
+        ('Name <"a>b"@example.com>', ["display_name", "quoted_local"]),
+        ('Name <"a<b"@example.com>', ["display_name", "quoted_local"]),
+        ('"Doe, J" <"a<b>"@myapp.test>', ["display_name", "quoted_local", "reserved_domain"]),
+        ('Name <"a@example.com>', ["display_name", "quoted_local"]),  # unclosed quote
+        # not one address in angle brackets
+        ("Name <a@example.com", []),
+        ("Name <a@example.com> x", []),
+        ("Name <<a@example.com>>", []),
+        ("A <a@example.com>, B <b@example.com>", []),
+    ],
+)
+def test_display_name_boundaries(address, codes):
+    assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        ("a@example.com.", ["trailing_dot"]),
+        ("a@example.com..", ["trailing_dot"]),
+        ("a@example.com。", ["non_ascii", "trailing_dot"]),
+        (" a@example.com. ", ["whitespace", "trailing_dot"]),
+        ("Name <a@example.com.>", ["display_name", "trailing_dot"]),
+        ("a@example.com.(note)", ["comment", "trailing_dot"]),
+        # the dot does not hide the top-level domain
+        ("dev@myapp.test.", ["trailing_dot", "reserved_domain"]),
+        ("a@example.c.", ["trailing_dot", "one_letter_tld"]),
+        # not a dotted name even without the dot
+        ("a@localhost.", []),
+        ("a@test.", []),
+        ("a@example.123.", []),
+        ("a@127.0.0.1.", []),
+        ("a@[127.0.0.1].", ["domain_literal"]),
+        ("a@.", []),
+        # a dot elsewhere
+        ("a@example..com", []),
+        ("a.@example.com", ["dot_placement"]),
+    ],
+)
+def test_trailing_dot_boundaries(address, codes):
+    assert note_codes(address) == codes

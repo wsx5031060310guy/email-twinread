@@ -36,7 +36,7 @@ Quote addresses in the shell. To pass an invisible character, write its UTF-8 by
   - `accepted:` the validators that accept it;
   - `normalized:` the value an accepting validator returns when it differs from the input (pydantic and the browser trim spaces; email-validator and pydantic lowercase the domain and decode punycode);
   - `rejected:` each rejecting validator with its error message;
-  - `note:` the likely cause (whitespace, line break inside the address, display name, invisible character, non-ASCII, fullwidth at sign, quoted local part, IP literal, dot placement, domain without a dot, reserved domain, punycode, domain label with a leading or trailing hyphen, local part over 64 characters, address over 254 characters, one-letter TLD, all-numeric TLD).
+  - `note:` the likely cause (whitespace, line break inside the address, display name, invisible character, non-ASCII, fullwidth at sign, quoted local part, comment in parentheses, IP literal, dot placement, dot at the end of the domain, domain without a dot, reserved domain, punycode, domain label with a leading or trailing hyphen, local part over 64 characters, address over 254 characters, one-letter TLD, all-numeric TLD).
 - With two or more inputs, `patterns among inputs checked differently:` counts the differing addresses by which validators accepted them, most common first. Use it to see where a list's problems cluster (for example "12 accepted only by yup, html5").
 - Last line: `K of M inputs checked differently.`
 
