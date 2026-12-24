@@ -10,7 +10,7 @@ RESERVED_TLDS = {"arpa", "invalid", "local", "localhost", "onion", "test"}
 
 NOTES = {
     "whitespace": "leading or trailing whitespace: some validators trim it before checking, others reject the address",
-    "line_break": "line break inside the address: browsers remove it before checking, others reject the address",
+    "line_break": "line break inside the address: browsers remove it before checking, validator.js accepts it in a quoted local part, others reject the address",
     "display_name": 'display-name form "Name <address>": some validators extract the address, others reject the whole string',
     "invisible": "invisible character (zero-width space or similar), usually pasted in by accident",
     "non_ascii": "non-ASCII characters: internationalized addresses need SMTPUTF8 or IDNA support, and validators differ on both",
@@ -37,6 +37,7 @@ _DISPLAY_NAME = re.compile(
     r'^(?:\s*".*"\s*|[^<>]*)<((?:"(?:[^"\\]|\\.)*"[^<>]*|[^<>]+)@[^<>]+)>\s*$', re.DOTALL
 )
 _LINE_BREAK = re.compile(r"[\r\n]")
+_INNER_LINE_BREAK = re.compile(r"[\r\n]+(?=[^\r\n])")
 _QUOTED_STRING = re.compile(r'"(?:[^"\\]|\\.)*"', re.DOTALL)
 _IP_DOMAIN = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$", re.ASCII)
 # IDNA (UTS #46) treats the ideographic and fullwidth full stops as label separators.
@@ -106,8 +107,9 @@ def note_codes(s):
         host = domain.rstrip(".")
         dotted = "." in host
         last = labels[host.count(".")]
-        # Trailing spaces are stripped by browsers; a trailing line break still means no match.
+        # Browsers strip trailing spaces and remove line breaks; a trailing line break still means no match.
         raw_domain = plain.rstrip(" \t\f").rpartition("@")[2].translate(_IDNA_DOTS)
+        raw_domain = _INNER_LINE_BREAK.sub("", raw_domain)
         checks += [
             ("quoted_local", _quoted_local(local)),
             ("comment", plain != s),

@@ -542,3 +542,17 @@ def test_display_name_boundaries(address, codes):
 )
 def test_trailing_dot_boundaries(address, codes):
     assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        # browsers remove the line break, so html5 checks (and accepts) user@127.0.0.1
+        ("user@127.0.0.\n1", ["line_break", "ip_domain"]),
+        ("user@127.0\r.0.1", ["line_break", "ip_domain"]),
+        ("user@\r\n127.0.0.1", ["line_break", "ip_domain"]),
+        ("user@127.\n0.\r\n0.1 ", ["whitespace", "line_break", "ip_domain"]),
+    ],
+)
+def test_line_break_does_not_hide_ip_domain(address, codes):
+    assert note_codes(address) == codes

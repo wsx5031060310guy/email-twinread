@@ -582,3 +582,30 @@ def test_control_characters_at_signs_and_idn_with_real_validators(capsys, addres
     assert entry["status"] == ("differ" if differ else "same")
     assert [note["code"] for note in entry["notes"]] == codes
     assert code == int(differ)
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n"])
+def test_line_break_in_ip_domain_is_explained(capsys, line_break):
+    code, out, err = run(
+        capsys, "--json", "--libs", "email-validator,pydantic,django,html5", f"user@127.0.0.{line_break}1"
+    )
+    entry = json.loads(out)["inputs"][0]
+    assert code == 1 and err == ""
+    assert entry["accepted"] == ["html5"]
+    assert entry["normalized"] == {"html5": "user@127.0.0.1"}
+    assert [note["code"] for note in entry["notes"]] == ["line_break", "ip_domain"]
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n"])
+def test_line_break_note_covers_quoted_local_part(capsys, line_break):
+    code, out, err = run(capsys, "--json", f'"a{line_break}b"@example.com')
+    report = json.loads(out)
+    skipped = [lib["name"] for lib in report["libraries"] if lib["status"] != "ok"]
+    if skipped:
+        (pytest.fail if os.environ.get("CI") else pytest.skip)(f"validators unavailable: {skipped}")
+    entry = report["inputs"][0]
+    assert code == 1 and err == ""
+    assert entry["accepted"] == ["validator"]  # and not html5, although browsers remove the line break
+    notes = {note["code"]: note["text"] for note in entry["notes"]}
+    assert list(notes) == ["line_break", "quoted_local"]
+    assert "validator.js accepts it in a quoted local part" in notes["line_break"]
