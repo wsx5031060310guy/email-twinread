@@ -517,3 +517,22 @@ def test_quoted_mixed_case_and_numeric_tld_addresses_are_explained(capsys):
         e["input"]: (e["accepted"], e["normalized"], [n["code"] for n in e["notes"]])
         for e in json.loads(out)["inputs"]
     } == expected
+
+
+def test_single_label_ip_and_outer_whitespace_addresses_are_explained(capsys):
+    # input -> (accepted by, note codes) with the Python validators
+    expected = {
+        "user@localhost": (["django", "html5"], ["no_dot_domain"]),
+        "user@localhost\t": (["html5"], ["whitespace", "no_dot_domain"]),
+        "user@[127.0.0.1]": (["django"], ["domain_literal"]),
+        "user@[127.0.0.1] ": ([], []),  # rejected by all: same, so no notes
+        "user@127.0.0.1 ": (["html5"], ["whitespace", "ip_domain"]),
+        "user@example.com\x00": ([], []),
+        "\x0b" + "a" * 64 + "@example.com": (["pydantic"], ["whitespace"]),
+        "user@example.c\x1f": (["pydantic"], ["whitespace", "one_letter_tld"]),
+    }
+    code, out, err = run(capsys, "--json", "--libs", "email-validator,pydantic,django,html5", *expected)
+    assert code == 1 and err == ""
+    assert {
+        e["input"]: (e["accepted"], [n["code"] for n in e["notes"]]) for e in json.loads(out)["inputs"]
+    } == expected
