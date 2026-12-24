@@ -40,7 +40,8 @@ def _bare_address(s):
     if _DISPLAY_NAME.search(s):
         s = s.partition("<")[2].rpartition(">")[0]
     # Browsers drop line breaks and outer whitespace first, so " .user@..." is checked as ".user@...".
-    return html5_sanitize(s)
+    # pydantic also strips whitespace that browsers keep (vertical tab, no-break space...).
+    return html5_sanitize(s).strip()
 
 
 def _octets(s):
@@ -75,7 +76,8 @@ def note_codes(s):
         last = labels[-1]
         literal = domain.startswith("[")
         numeric = not literal and last.isascii() and last.isdigit()
-        raw_domain = s.rpartition("@")[2].translate(_IDNA_DOTS)
+        # Trailing spaces are stripped by browsers; a trailing line break still means no match.
+        raw_domain = s.rstrip(" \t\f").rpartition("@")[2].translate(_IDNA_DOTS)
         checks += [
             ("quoted_local", _quoted_local(local)),
             ("domain_literal", literal),

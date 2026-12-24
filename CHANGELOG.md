@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Do not attach the `quoted_local` note for a quoted display name (`"John Doe" <john@example.com>`).
 - Attach the domain notes (such as `reserved_domain`) when outer whitespace or a display name surrounds the address (` dev@MyApp.TEST `).
 - Do not attach the `one_letter_tld` note when the last label is a digit (`user@1.2.3.4`).
+- Attach the `ip_domain` note when a space, tab or form feed follows the address (`user@127.0.0.1 `).
+- Do not count outer whitespace that only pydantic strips (such as a vertical tab or no-break space) as part of the address in the length and top-level domain notes.
 
 ### Added
 

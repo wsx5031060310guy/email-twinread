@@ -357,3 +357,37 @@ def test_mixed_case_domain_boundaries(address, codes):
 )
 def test_no_dot_and_numeric_tld_boundaries(address, codes):
     assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        ("user@127.0.0.1 ", ["whitespace", "ip_domain"]),
+        (" user@127.0.0.1", ["whitespace", "ip_domain"]),
+        ("user@127.0.0.1\t", ["whitespace", "ip_domain"]),
+        ("user@127.0.0.1\f ", ["whitespace", "ip_domain"]),
+        (" user@[127.0.0.1] ", ["whitespace", "domain_literal"]),
+        ("\x0buser@localhost\x1f", ["whitespace", "no_dot_domain"]),
+        ("user@example.127 ", ["whitespace", "numeric_tld"]),
+    ],
+)
+def test_outer_whitespace_does_not_hide_ip_or_single_label_domain(address, codes):
+    assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize("c", ["\x0b", "\x1c", "\x1d", "\x1e", "\x1f", "\x85", "\xa0", " ", "　"])
+def test_outer_whitespace_browsers_keep_is_not_part_of_the_address(c):
+    # pydantic strips these too, although browsers do not
+    outer = ["whitespace"] + (["non_ascii"] if ord(c) > 0x7F else [])
+    assert note_codes(c + "a" * 64 + "@example.com") == outer
+    assert note_codes(c + "a" * 65 + "@example.com") == [*outer, "long_local"]
+    assert note_codes(_address_of_length(254) + c) == outer
+    assert note_codes(_address_of_length(255) + c) == [*outer, "long_address"]
+    assert note_codes("user@example.c" + c) == [*outer, "one_letter_tld"]
+    assert note_codes("dev@myapp.test" + c) == [*outer, "reserved_domain"]
+
+
+@pytest.mark.parametrize("c", ["\x00", "\x01", "\x7f"])
+def test_outer_control_characters_nobody_strips_stay_in_the_address(c):
+    assert note_codes(c + "a" * 64 + "@example.com") == ["long_local"]
+    assert note_codes("user@127.0.0.1" + c) == []
