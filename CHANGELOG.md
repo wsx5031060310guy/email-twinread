@@ -16,9 +16,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Do not attach the `one_letter_tld` note when the last label is a digit (`user@1.2.3.4`).
 - Attach the `ip_domain` note when a space, tab or form feed follows the address (`user@127.0.0.1 `).
 - Do not count outer whitespace that only pydantic strips (such as a vertical tab or no-break space) as part of the address in the length and top-level domain notes.
+- Attach the `display_name` note, not `quoted_local`, when a quoted display name contains angle brackets (`"x@y.com <x@y.com>" <user@example.com>`).
+- Attach the `reserved_domain`, `punycode` and `hyphen_label` notes when the domain is written with fullwidth characters (`dev@myapp.ｔｅｓｔ`).
+- Decide the `one_letter_tld` note on the top-level domain that IDNA maps to (`user@example.ﬁ` is `.fi`).
 
 ### Added
 
+- `line_break` note for a line break inside the address, which browsers remove (`us\ner@example.com`).
 - `long_address` note for addresses longer than 254 characters.
 - `hyphen_label` note for domain labels that start or end with a hyphen (`user@example-.com`).
 - `numeric_tld` note for all-numeric top-level domains (`user@example.123`).

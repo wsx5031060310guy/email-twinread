@@ -536,3 +536,42 @@ def test_single_label_ip_and_outer_whitespace_addresses_are_explained(capsys):
     assert {
         e["input"]: (e["accepted"], [n["code"] for n in e["notes"]]) for e in json.loads(out)["inputs"]
     } == expected
+
+
+@pytest.mark.parametrize(
+    "address, accepted, codes",
+    [
+        # outer whitespace and control characters
+        ("\tuser@example.com\t", ["pydantic", "html5"], ["whitespace"]),
+        ("user@example.com\n", ["html5"], ["whitespace"]),
+        ("us\ner@example.com", ["html5"], ["line_break"]),
+        ("user@exam\r\nple.com", ["html5"], ["line_break"]),
+        ("us\ter@example.com", [], []),  # rejected by all: same, so no notes
+        # several "@": outside quotes nobody accepts them
+        ("a@b@c.com", [], []),
+        ("user@example.com@", [], []),
+        ('"a"@b@c.com', [], []),
+        ("User <a@b@c.com>", [], []),
+        ('"a@b"@c.com', ["django", "validator"], ["quoted_local"]),
+        ('"x@y.com <x@y.com>" <user@example.com>', ["pydantic"], ["display_name"]),
+        # internationalized domains
+        ("user@bücher.de", [*_PY, "validator", "joi"], ["non_ascii"]),
+        ("user@xn--bcher-kva.de", [*_PY, "validator", "zod", "yup", "joi", "html5"], []),
+        ("user@ｘｎ--bcher-kva.de", [*_PY, "joi"], ["non_ascii", "punycode"]),
+        ("dev@myapp.ｔｅｓｔ", ["django"], ["non_ascii", "reserved_domain"]),
+        ("user@example.ﬁ", ["email-validator", "pydantic", "joi"], ["non_ascii"]),
+    ],
+)
+def test_control_characters_at_signs_and_idn_with_real_validators(capsys, address, accepted, codes):
+    code, out, err = run(capsys, "--json", "--", address)
+    report = json.loads(out)
+    skipped = [lib["name"] for lib in report["libraries"] if lib["status"] != "ok"]
+    if skipped:
+        (pytest.fail if os.environ.get("CI") else pytest.skip)(f"validators unavailable: {skipped}")
+    entry = report["inputs"][0]
+    differ = bool(entry["accepted"] and entry["rejected"])
+    assert err == ""
+    assert entry["accepted"] == accepted
+    assert entry["status"] == ("differ" if differ else "same")
+    assert [note["code"] for note in entry["notes"]] == codes
+    assert code == int(differ)

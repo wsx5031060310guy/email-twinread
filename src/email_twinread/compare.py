@@ -10,6 +10,7 @@ RESERVED_TLDS = {"arpa", "invalid", "local", "localhost", "onion", "test"}
 
 NOTES = {
     "whitespace": "leading or trailing whitespace: some validators trim it before checking, others reject the address",
+    "line_break": "line break inside the address: browsers remove it before checking, others reject the address",
     "display_name": 'display-name form "Name <address>": some validators extract the address, others reject the whole string',
     "invisible": "invisible character (zero-width space or similar), usually pasted in by accident",
     "non_ascii": "non-ASCII characters: internationalized addresses need SMTPUTF8 or IDNA support, and validators differ on both",
@@ -28,7 +29,9 @@ NOTES = {
     "numeric_tld": "all-numeric top-level domain (like example.123): none exist, but pattern-based validators accept it",
 }
 
-_DISPLAY_NAME = re.compile(r"^[^<>]*<[^<>]+@[^<>]+>\s*$")
+# A quoted display name may itself contain "<", ">" and "@", as in "x@y.com <x@y.com>" <x@y.com>.
+_DISPLAY_NAME = re.compile(r'^(?:\s*".*"\s*|[^<>]*)<([^<>]+@[^<>]+)>\s*$', re.DOTALL)
+_LINE_BREAK = re.compile(r"[\r\n]")
 _QUOTED_STRING = re.compile(r'"(?:[^"\\]|\\.)*"', re.DOTALL)
 _IP_DOMAIN = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$", re.ASCII)
 # IDNA (UTS #46) treats the ideographic and fullwidth full stops as label separators.
@@ -37,8 +40,8 @@ _IDNA_DOTS = str.maketrans({"。": ".", "．": ".", "｡": "."})
 
 def _bare_address(s):
     """The address itself, without a display name, line breaks or outer whitespace."""
-    if _DISPLAY_NAME.search(s):
-        s = s.partition("<")[2].rpartition(">")[0]
+    if match := _DISPLAY_NAME.search(s):
+        s = match[1]
     # Browsers drop line breaks and outer whitespace first, so " .user@..." is checked as ".user@...".
     # pydantic also strips whitespace that browsers keep (vertical tab, no-break space...).
     return html5_sanitize(s).strip()
@@ -64,6 +67,7 @@ def note_codes(s):
     address = _bare_address(s)
     checks = [
         ("whitespace", s != s.strip()),
+        ("line_break", bool(_LINE_BREAK.search(s.strip()))),
         ("display_name", bool(_DISPLAY_NAME.search(s))),
         ("invisible", any(c in INVISIBLE for c in s)),
         ("non_ascii", any(ord(c) > 0x7F and c not in INVISIBLE for c in s)),
@@ -72,10 +76,12 @@ def note_codes(s):
     if "@" in s:
         local, _, domain = address.rpartition("@")
         domain = domain.translate(_IDNA_DOTS)
-        labels = domain.split(".")
-        last = labels[-1]
         literal = domain.startswith("[")
-        numeric = not literal and last.isascii() and last.isdigit()
+        raw_last = domain.rpartition(".")[2]
+        numeric = not literal and raw_last.isascii() and raw_last.isdigit()
+        # IDNA also maps compatibility characters (fullwidth letters, ligatures) to plain ones.
+        labels = [unicodedata.normalize("NFKC", label).lower() for label in domain.split(".")]
+        last = labels[-1]
         # Trailing spaces are stripped by browsers; a trailing line break still means no match.
         raw_domain = s.rstrip(" \t\f").rpartition("@")[2].translate(_IDNA_DOTS)
         checks += [
@@ -84,12 +90,12 @@ def note_codes(s):
             ("ip_domain", bool(_IP_DOMAIN.fullmatch(raw_domain))),
             ("dot_placement", _misplaced_dot(local)),
             ("no_dot_domain", "." not in domain and not literal),
-            ("reserved_domain", "." in domain and last.lower() in RESERVED_TLDS),
-            ("punycode", any(label.lower().startswith("xn--") for label in labels)),
+            ("reserved_domain", "." in domain and last in RESERVED_TLDS),
+            ("punycode", any(label.startswith("xn--") for label in labels)),
             ("hyphen_label", not literal and any(label.startswith("-") or label.endswith("-") for label in labels)),
             ("long_local", _octets(local) > 64),
             ("long_address", _octets(address) > 254),
-            ("one_letter_tld", "." in domain and len(last) == 1 and not numeric),
+            ("one_letter_tld", "." in domain and len(last) == 1 and last not in "0123456789"),
             ("numeric_tld", "." in domain and numeric and not _IP_DOMAIN.fullmatch(domain)),
         ]
     return [code for code, hit in checks if hit]

@@ -391,3 +391,72 @@ def test_outer_whitespace_browsers_keep_is_not_part_of_the_address(c):
 def test_outer_control_characters_nobody_strips_stay_in_the_address(c):
     assert note_codes(c + "a" * 64 + "@example.com") == ["long_local"]
     assert note_codes("user@127.0.0.1" + c) == []
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        # browsers remove line breaks anywhere, so html5 accepts these
+        ("us\ner@example.com", ["line_break"]),
+        ("user@exam\rple.com", ["line_break"]),
+        ("user\r\n@example.com", ["line_break"]),
+        ("user@x\nn--fsqu00a.com", ["line_break", "punycode"]),
+        ("\tus\ner@example.com ", ["whitespace", "line_break"]),
+        ("us\ner", ["line_break"]),  # checked without "@" too
+        # at the ends a line break is outer whitespace
+        ("\nuser@example.com\r\n", ["whitespace"]),
+        ("user@example.com\n\t", ["whitespace"]),
+        # other control characters inside the address are not line breaks
+        ("us\ter@example.com", []),
+        ("us\x0ber@example.com", []),
+    ],
+)
+def test_line_break_boundaries(address, codes):
+    assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        # "@", "<" and ">" in a quoted display name are ordinary text
+        ('"x@y.com <x@y.com>" <user@example.com>', ["display_name"]),
+        ('"a<b" <dev@myapp.test>', ["display_name", "reserved_domain"]),
+        ('"a>b"<user@example.com>', ["display_name"]),
+        (' "J <a@b>" <user@xn--fsqu00a.com>\t', ["whitespace", "display_name", "punycode"]),
+        ('"<..@b>" <' + "a" * 64 + "@example.com>", ["display_name"]),
+        ('"<a@b>" <' + "a" * 65 + "@example.com>", ["display_name", "long_local"]),
+        # not a display name: the quoted string is the local part
+        ('"a<b@c>"@example.com', ["quoted_local"]),
+        ('"<a@b>"@example.com', ["quoted_local"]),
+        # unquoted angle brackets
+        ("J <a@b> <user@example.com>", []),
+    ],
+)
+def test_at_signs_and_angle_brackets_in_quoted_display_name(address, codes):
+    assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        # IDNA (UTS #46) maps compatibility characters to plain ones before the lookup
+        ("dev@myapp.ｔｅｓｔ", ["non_ascii", "reserved_domain"]),
+        ("dev@myapp.ＬＯＣＡＬ", ["non_ascii", "reserved_domain"]),
+        ("user@ｘｎ--bcher-kva.de", ["non_ascii", "punycode"]),
+        ("user@XN－－bcher-kva.de", ["non_ascii", "punycode"]),
+        ("user@example－.com", ["non_ascii", "hyphen_label"]),
+        # one character that maps to several letters, and the other way round
+        ("user@example.ﬁ", ["non_ascii"]),
+        ("user@example.℡", ["non_ascii"]),
+        ("user@example.ü", ["non_ascii", "one_letter_tld"]),
+        ("user@example.ü", ["non_ascii", "one_letter_tld"]),
+        ("user@example.１", ["non_ascii"]),
+        # ordinary internationalized domains
+        ("user@bücher.de", ["non_ascii"]),
+        ("user@例子.測試", ["non_ascii"]),
+        ("user@ｅｘａｍｐｌｅ.com", ["non_ascii"]),
+        ("ｘｎ--user@example.com", ["non_ascii"]),  # local part
+    ],
+)
+def test_internationalized_domain_boundaries(address, codes):
+    assert note_codes(address) == codes
