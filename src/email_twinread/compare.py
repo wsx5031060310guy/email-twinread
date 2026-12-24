@@ -37,7 +37,6 @@ _DISPLAY_NAME = re.compile(
     r'^(?:\s*".*"\s*|[^<>]*)<((?:"(?:[^"\\]|\\.)*"[^<>]*|[^<>]+)@[^<>]+)>\s*$', re.DOTALL
 )
 _LINE_BREAK = re.compile(r"[\r\n]")
-_INNER_LINE_BREAK = re.compile(r"[\r\n]+(?=[^\r\n])")
 _QUOTED_STRING = re.compile(r'"(?:[^"\\]|\\.)*"', re.DOTALL)
 _IP_DOMAIN = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$", re.ASCII)
 # IDNA (UTS #46) treats the ideographic and fullwidth full stops as label separators.
@@ -109,7 +108,8 @@ def note_codes(s):
         last = labels[host.count(".")]
         # Browsers strip trailing spaces and remove line breaks; a trailing line break still means no match.
         raw_domain = plain.rstrip(" \t\f").rpartition("@")[2].translate(_IDNA_DOTS)
-        raw_domain = _INNER_LINE_BREAK.sub("", raw_domain)
+        if not raw_domain.endswith(("\r", "\n")):
+            raw_domain = _LINE_BREAK.sub("", raw_domain)
         checks += [
             ("quoted_local", _quoted_local(local)),
             ("comment", plain != s),
