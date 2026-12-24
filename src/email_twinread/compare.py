@@ -16,9 +16,11 @@ NOTES = {
     "non_ascii": "non-ASCII characters: internationalized addresses need SMTPUTF8 or IDNA support, and validators differ on both",
     "fullwidth_at": "fullwidth at sign (＠, U+FF20): looks like @ but does not separate the local part from the domain",
     "quoted_local": "quoted local part: allowed by the RFCs, rarely accepted by validators",
+    "comment": "comment in parentheses, like user(note)@example.com: allowed by RFC 5322, rarely accepted by validators",
     "domain_literal": "IP address literal instead of a domain name",
     "ip_domain": "IP address without brackets: not a valid domain name, but simple patterns accept it",
     "dot_placement": "dot at the start or end of the local part, or two dots in a row: not allowed by RFC 5322, but simple patterns accept it",
+    "trailing_dot": "dot at the end of the domain: allowed in DNS names, not in email addresses, but some validators accept it, mostly in its non-ASCII forms (like 。)",
     "no_dot_domain": "domain without a dot (like localhost): fine on an intranet, rejected by most server-side validators",
     "reserved_domain": "reserved domain (.test, .local, .localhost, .invalid, .onion, .arpa): some validators reject it because it cannot receive mail on the internet",
     "punycode": "punycode (IDNA) domain: some validators decode it, others reject the xn-- form",
@@ -30,7 +32,10 @@ NOTES = {
 }
 
 # A quoted display name may itself contain "<", ">" and "@", as in "x@y.com <x@y.com>" <x@y.com>.
-_DISPLAY_NAME = re.compile(r'^(?:\s*".*"\s*|[^<>]*)<([^<>]+@[^<>]+)>\s*$', re.DOTALL)
+# So may a quoted local part, as in Name <"a>b"@y.com>.
+_DISPLAY_NAME = re.compile(
+    r'^(?:\s*".*"\s*|[^<>]*)<((?:"(?:[^"\\]|\\.)*"[^<>]*|[^<>]+)@[^<>]+)>\s*$', re.DOTALL
+)
 _LINE_BREAK = re.compile(r"[\r\n]")
 _QUOTED_STRING = re.compile(r'"(?:[^"\\]|\\.)*"', re.DOTALL)
 _IP_DOMAIN = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$", re.ASCII)
@@ -38,8 +43,23 @@ _IP_DOMAIN = re.compile(r"^\d{1,3}(\.\d{1,3}){3}$", re.ASCII)
 _IDNA_DOTS = str.maketrans({"。": ".", "．": ".", "｡": "."})
 
 
+def _strip_comments(s):
+    """Remove RFC 5322 comments (they nest); parentheses in quoted strings or without a partner stay."""
+    kept, depth, quoted = [], 0, False
+    for token in re.findall(r"\\.|.", s, re.DOTALL):  # a backslash escapes the next character
+        if token == '"' and not depth:
+            quoted = not quoted
+        if token == "(" and not quoted:
+            depth += 1
+        elif token == ")" and depth:
+            depth -= 1
+        elif not depth:
+            kept.append(token)
+    return s if depth else "".join(kept)
+
+
 def _bare_address(s):
-    """The address itself, without a display name, line breaks or outer whitespace."""
+    """The address itself (comments already removed), without a display name, line breaks or outer whitespace."""
     if match := _DISPLAY_NAME.search(s):
         s = match[1]
     # Browsers drop line breaks and outer whitespace first, so " .user@..." is checked as ".user@...".
@@ -64,16 +84,17 @@ def _quoted_local(local):
 
 def note_codes(s):
     """Return the note codes that apply to the address, in table order."""
-    address = _bare_address(s)
+    plain = _strip_comments(s)
+    address = _bare_address(plain)
     checks = [
         ("whitespace", s != s.strip()),
         ("line_break", bool(_LINE_BREAK.search(s.strip()))),
-        ("display_name", bool(_DISPLAY_NAME.search(s))),
+        ("display_name", bool(_DISPLAY_NAME.search(plain))),
         ("invisible", any(c in INVISIBLE for c in s)),
         ("non_ascii", any(ord(c) > 0x7F and c not in INVISIBLE for c in s)),
         ("fullwidth_at", "＠" in address),
     ]
-    if "@" in s:
+    if "@" in plain:
         local, _, domain = address.rpartition("@")
         domain = domain.translate(_IDNA_DOTS)
         literal = domain.startswith("[")
@@ -81,21 +102,26 @@ def note_codes(s):
         numeric = not literal and raw_last.isascii() and raw_last.isdigit()
         # IDNA also maps compatibility characters (fullwidth letters, ligatures) to plain ones.
         labels = [unicodedata.normalize("NFKC", label).lower() for label in domain.split(".")]
-        last = labels[-1]
+        # Without the dot at the end, if any; "example." and "example.123." are no domain names either way.
+        host = domain.rstrip(".")
+        dotted = "." in host
+        last = labels[host.count(".")]
         # Trailing spaces are stripped by browsers; a trailing line break still means no match.
-        raw_domain = s.rstrip(" \t\f").rpartition("@")[2].translate(_IDNA_DOTS)
+        raw_domain = plain.rstrip(" \t\f").rpartition("@")[2].translate(_IDNA_DOTS)
         checks += [
             ("quoted_local", _quoted_local(local)),
+            ("comment", plain != s),
             ("domain_literal", literal),
             ("ip_domain", bool(_IP_DOMAIN.fullmatch(raw_domain))),
             ("dot_placement", _misplaced_dot(local)),
+            ("trailing_dot", domain != host and dotted and not literal and not (last.isascii() and last.isdigit())),
             ("no_dot_domain", "." not in domain and not literal),
-            ("reserved_domain", "." in domain and last in RESERVED_TLDS),
+            ("reserved_domain", dotted and last in RESERVED_TLDS),
             ("punycode", any(label.startswith("xn--") for label in labels)),
             ("hyphen_label", not literal and any(label.startswith("-") or label.endswith("-") for label in labels)),
             ("long_local", _octets(local) > 64),
             ("long_address", _octets(address) > 254),
-            ("one_letter_tld", "." in domain and len(last) == 1 and last not in "0123456789"),
+            ("one_letter_tld", dotted and len(last) == 1 and last not in "0123456789"),
             ("numeric_tld", "." in domain and numeric and not _IP_DOMAIN.fullmatch(domain)),
         ]
     return [code for code, hit in checks if hit]

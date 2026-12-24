@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Attach the `display_name` note, not `quoted_local`, when a quoted display name contains angle brackets (`"x@y.com <x@y.com>" <user@example.com>`).
 - Attach the `reserved_domain`, `punycode` and `hyphen_label` notes when the domain is written with fullwidth characters (`dev@myapp.ｔｅｓｔ`).
 - Decide the `one_letter_tld` note on the top-level domain that IDNA maps to (`user@example.ﬁ` is `.fi`).
+- Do not treat the text of a comment as part of the address (`user(..)@example.com`, `user@example.com(a@b)`).
+- Attach the `display_name` note when the quoted local part contains angle brackets (`Name <"a>b"@example.com>`).
+- Attach the `reserved_domain` and `one_letter_tld` notes when a dot follows the top-level domain (`dev@myapp.test。`).
 
 ### Added
 
@@ -27,6 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `hyphen_label` note for domain labels that start or end with a hyphen (`user@example-.com`).
 - `numeric_tld` note for all-numeric top-level domains (`user@example.123`).
 - `fullwidth_at` note for the fullwidth at sign (`user@a＠example.com`).
+- `comment` note for an RFC 5322 comment (`user(note)@example.com`).
+- `trailing_dot` note for a dot at the end of the domain (`a@example.com.`, `a@example.com。`).
 
 ## [0.2.1] - 2026-12-12
 
