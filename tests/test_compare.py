@@ -287,3 +287,73 @@ def test_build_report_summary():
 )
 def test_display(raw, shown):
     assert display(raw) == shown
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        ('"john doe"@example.com', ["quoted_local"]),
+        ('"a@b"@Example.COM', ["quoted_local"]),
+        ('"a>b"@example.com', ["quoted_local"]),
+        (r'"a\"@b"@example.com', ["quoted_local"]),
+        ('""@example.com', ["quoted_local"]),
+        ('"john doe"@localhost', ["quoted_local", "no_dot_domain"]),
+        # outer whitespace and a display name do not hide the quoted local part
+        (' "john doe"@example.com ', ["whitespace", "quoted_local"]),
+        ('John <"john doe"@example.com>', ["display_name", "quoted_local"]),
+        # a quoted display name is not a quoted local part
+        ('"John Doe" <john@example.com>', ["display_name"]),
+        ('"Doe, John" <john@Example.COM> ', ["whitespace", "display_name"]),
+        # a quote later in the local part does not start a quoted string
+        ('a"b"@example.com', []),
+    ],
+)
+def test_quoted_local_boundaries(address, codes):
+    assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        ("user@ExAmPlE.CoM", []),
+        ("dev@MyApp.TeSt", ["reserved_domain"]),
+        ("user@Xn--FSQU00A.com", ["punycode"]),
+        # outer whitespace and a display name do not hide the domain
+        (" dev@MyApp.TeSt ", ["whitespace", "reserved_domain"]),
+        ("dev@MyApp.TEST\r\n", ["whitespace", "reserved_domain"]),
+        ("Dev <dev@MyApp.TeSt>", ["display_name", "reserved_domain"]),
+        ("User <user@Example.C>", ["display_name", "one_letter_tld"]),
+        ("user@Example.C ", ["whitespace", "one_letter_tld"]),
+    ],
+)
+def test_mixed_case_domain_boundaries(address, codes):
+    assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        ("user@LocalHost", ["no_dot_domain"]),
+        (" user@localhost ", ["whitespace", "no_dot_domain"]),
+        ("user@123", ["no_dot_domain"]),
+        ("user@example.123", ["numeric_tld"]),
+        ("user@123.456", ["numeric_tld"]),
+        ("user@example。123", ["non_ascii", "numeric_tld"]),
+        (" user@example.123 ", ["whitespace", "numeric_tld"]),
+        ("User <user@example.123>", ["display_name", "numeric_tld"]),
+        # a digit is not a letter
+        ("user@example.1", ["numeric_tld"]),
+        ("user@1.2.3.4.5", ["numeric_tld"]),
+        # an IP address has its own note
+        ("user@1.2.3.4", ["ip_domain"]),
+        ("user@123.123.123.123", ["ip_domain"]),
+        # not numeric, or not a top-level domain
+        ("user@example.123a", []),
+        ("user@123.com", []),
+        ("user@example.123.", []),
+        ("user@example.１２３", ["non_ascii"]),
+        ("user@[1.2.3.4]", ["domain_literal"]),
+    ],
+)
+def test_no_dot_and_numeric_tld_boundaries(address, codes):
+    assert note_codes(address) == codes

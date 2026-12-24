@@ -25,6 +25,7 @@ NOTES = {
     "long_local": "local part longer than 64 characters (counted as UTF-8 bytes), the RFC 5321 limit",
     "long_address": "address longer than 254 characters (counted as UTF-8 bytes), the RFC 5321 limit",
     "one_letter_tld": "one-letter top-level domain: none exist, but pattern-based validators accept it",
+    "numeric_tld": "all-numeric top-level domain (like example.123): none exist, but pattern-based validators accept it",
 }
 
 _DISPLAY_NAME = re.compile(r"^[^<>]*<[^<>]+@[^<>]+>\s*$")
@@ -52,6 +53,11 @@ def _misplaced_dot(local):
     return local.startswith(".") or local.endswith(".") or ".." in local
 
 
+def _quoted_local(local):
+    """Whether the local part starts with a quote; an "@" outside the quotes means it is not one local part."""
+    return local.startswith('"') and "@" not in _QUOTED_STRING.sub("q", local)
+
+
 def note_codes(s):
     """Return the note codes that apply to the address, in table order."""
     address = _bare_address(s)
@@ -63,23 +69,26 @@ def note_codes(s):
         ("fullwidth_at", "＠" in address),
     ]
     if "@" in s:
-        local, _, domain = s.rpartition("@")
+        local, _, domain = address.rpartition("@")
         domain = domain.translate(_IDNA_DOTS)
-        last = domain.split(".")[-1]
-        bare_local, _, bare_domain = address.rpartition("@")
-        bare_labels = [] if bare_domain.startswith("[") else bare_domain.translate(_IDNA_DOTS).split(".")
+        labels = domain.split(".")
+        last = labels[-1]
+        literal = domain.startswith("[")
+        numeric = not literal and last.isascii() and last.isdigit()
+        raw_domain = s.rpartition("@")[2].translate(_IDNA_DOTS)
         checks += [
-            ("quoted_local", local.startswith('"')),
-            ("domain_literal", domain.startswith("[")),
-            ("ip_domain", bool(_IP_DOMAIN.fullmatch(domain))),
-            ("dot_placement", _misplaced_dot(bare_local)),
-            ("no_dot_domain", "." not in domain and not domain.startswith("[")),
+            ("quoted_local", _quoted_local(local)),
+            ("domain_literal", literal),
+            ("ip_domain", bool(_IP_DOMAIN.fullmatch(raw_domain))),
+            ("dot_placement", _misplaced_dot(local)),
+            ("no_dot_domain", "." not in domain and not literal),
             ("reserved_domain", "." in domain and last.lower() in RESERVED_TLDS),
-            ("punycode", any(label.lower().startswith("xn--") for label in domain.split("."))),
-            ("hyphen_label", any(label.startswith("-") or label.endswith("-") for label in bare_labels)),
-            ("long_local", _octets(bare_local) > 64),
+            ("punycode", any(label.lower().startswith("xn--") for label in labels)),
+            ("hyphen_label", not literal and any(label.startswith("-") or label.endswith("-") for label in labels)),
+            ("long_local", _octets(local) > 64),
             ("long_address", _octets(address) > 254),
-            ("one_letter_tld", "." in domain and len(last) == 1),
+            ("one_letter_tld", "." in domain and len(last) == 1 and not numeric),
+            ("numeric_tld", "." in domain and numeric and not _IP_DOMAIN.fullmatch(domain)),
         ]
     return [code for code, hit in checks if hit]
 

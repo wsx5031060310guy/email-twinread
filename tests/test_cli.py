@@ -491,3 +491,29 @@ def test_verdict_is_independent_of_timezone(capsys, monkeypatch):
         reports.append(json.loads(out))
     assert reports[0] == reports[1]
     assert reports[0]["inputs"][0]["normalized"] == {"email-validator": "USER@example.com"}
+
+
+def test_quoted_mixed_case_and_numeric_tld_addresses_are_explained(capsys):
+    # input -> (accepted by, normalized, note codes) with the Python validators
+    expected = {
+        '"john doe"@example.com': ([], {}, []),
+        '"john"@Example.COM': (["django"], {}, ["quoted_local"]),
+        '"John Doe" <john@Example.COM>': (["pydantic"], {"pydantic": "john@example.com"}, ["display_name"]),
+        "User@ExAmPlE.CoM": (
+            ["email-validator", "pydantic", "django", "html5"],
+            {"email-validator": "User@example.com", "pydantic": "User@example.com"},
+            [],
+        ),
+        " dev@MyApp.TeSt ": (["html5"], {"html5": "dev@MyApp.TeSt"}, ["whitespace", "reserved_domain"]),
+        "user@LocalHost": (["html5"], {}, ["no_dot_domain"]),
+        "user@localhost": (["django", "html5"], {}, ["no_dot_domain"]),
+        "user@example.123": (["html5"], {}, ["numeric_tld"]),
+        "user@example.1": (["html5"], {}, ["numeric_tld"]),
+        "user@1.2.3.4": (["html5"], {}, ["ip_domain"]),
+    }
+    code, out, err = run(capsys, "--json", "--libs", "email-validator,pydantic,django,html5", *expected)
+    assert code == 1 and err == ""
+    assert {
+        e["input"]: (e["accepted"], e["normalized"], [n["code"] for n in e["notes"]])
+        for e in json.loads(out)["inputs"]
+    } == expected
