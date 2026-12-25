@@ -12,6 +12,7 @@ Users: teams whose frontend and backend use different validators (for example, z
 - Command `email-twinread ADDRESS [ADDRESS ...]`, with options:
   - `--file PATH`: one address per line; `-` means stdin. Strip only trailing `\r\n`, not other whitespace (leading and trailing whitespace is itself a case to test); skip empty lines. Can be used together with positional arguments (positional arguments come first).
   - `--libs LIST`: comma-separated; run only the specified validators. A typical use case is comparing only the two used by your own project, such as `--libs zod,pydantic`.
+  - `--csv PATH` with `--column NAME`, and optionally `--no-header`, `--delimiter CHAR` and `--rows PATH`: check one column of a CSV file (see "CSV column").
   - `--json`
   - `--install-js`: install the Node libraries into the cache directory (see below).
 - Eight validators with fixed names and order (referred to below as "standard order"): `email-validator`, `pydantic`, `django`, `validator`, `zod`, `yup`, `joi`, `html5`.
@@ -21,7 +22,6 @@ Users: teams whose frontend and backend use different validators (for example, z
 - DNS, MX, and SMTP checks (syntax only). email-validator always uses `check_deliverability=False`.
 - Disposable email lists and custom options for each validator (defaults only).
 - Other validators such as Angular, class-validator, Laravel, and Rails.
-- Reading a specific column from CSV (the README demonstrates extracting a column with `cut` or `csvcut` and piping to `--file -`).
 - MCP server and automatic address correction.
 
 ## Package
@@ -34,6 +34,7 @@ Users: teams whose frontend and backend use different validators (for example, z
   - `src/email_twinread/libs.py`: adapters for the eight validators, availability and version detection, and `--install-js`.
   - `src/email_twinread/js_runner.js`: Node-side script (shipped as package data; already configured in `pyproject.toml`).
   - `src/email_twinread/compare.py`: grouping, notes, pattern statistics, and report data structures.
+  - `src/email_twinread/csv_input.py`: reading a CSV column, grouping its rows, and writing the `--rows` file.
   - `src/email_twinread/cli.py`: argparse, text and JSON output, and exit codes.
   - `src/email_twinread/__init__.py`
 - Pre-existing files (do not modify):
@@ -124,7 +125,7 @@ Compare each address independently, considering only available validators (skipp
 | 0 | At least 2 validators are available, and every address is `same` |
 | 1 | At least 2 validators are available, and at least one address is `differ` |
 | 2 | Fewer than 2 validators are available; comparison is not possible |
-| 3 | Argument error: no addresses given (and no `--install-js`), `--file` cannot be read, `--libs` contains an unrecognized name, or `--install-js` fails. argparse errors must also return 3, not 2 |
+| 3 | Argument error: no addresses given (and no `--install-js`), `--file` cannot be read, `--libs` contains an unrecognized name, a `--csv` or `--rows` error (see "CSV column"), or `--install-js` fails. argparse errors must also return 3, not 2 |
 
 ## Output
 
@@ -187,6 +188,21 @@ patterns among inputs checked differently:
 - Pattern statistics: print only when there are at least 2 inputs and at least one `differ`. One line per group: if the number of accepting validators ≤ the number of rejecting validators, write `accepted only by <accepting validators>`, otherwise write `rejected only by <rejecting validators>`; right-align counts to the width of the largest count.
 - Final line: `K of M inputs checked differently.`.
 
+### CSV column (`--csv`)
+
+Option names follow `date-twinread`.
+
+- `--csv PATH` (`-` is stdin) requires `--column`, and cannot be combined with positional addresses or `--file`. `--column`, `--no-header`, `--delimiter` and `--rows` without `--csv` are usage errors.
+- `--column NAME` must equal exactly one header field. With `--no-header` it is a column number from 1. `--delimiter` is one character (not a quote or line break) or `tab`; default comma.
+- Parsing uses the standard `csv` module in strict mode on UTF-8 text; a byte order mark at the start is dropped. LF, CRLF and CR all end a record.
+- **Row** numbers count data records from 1; the header and empty lines are not counted. **Line** numbers are the file line on which the record starts, header included.
+- Values are passed to the validators exactly as written. A value that is empty after `str.strip()` is blank: counted, not checked. Each distinct value is checked once; every count is in rows unless it says distinct addresses.
+- Exit code 3, with empty stdout: file unreadable, not UTF-8, empty, or without data rows; broken quoting; column not found (the message lists the header fields) or its name repeated; column number 0, not a number, or beyond the longest row; any record that ends before the column (the message gives the row and line of the first 5); every value blank; `--rows` file already exists or cannot be written. Otherwise the codes above apply: 1 if any row is `differ`, else 0.
+- **Groups**: the rows whose address at least one validator rejects, grouped by the accepting validators. `differ` groups first, then more rows first, ties in file order. The reasons of an address are its notes; without notes, `<name>: <error>` of the first rejecting validator. Reasons are sorted by row count. Examples are the first 5 distinct addresses, each with its first row and line.
+- **Text**: the three header lines, then the totals (rows, blank rows, distinct addresses, rows checked differently, rejected by all, accepted by all), then one block per group with at most 3 reasons and 5 examples. At most 80 lines in total: groups that do not fit are replaced by one line with their number and row count.
+- **JSON**: `tool`, `version`, `libraries` as below, `csv` (`column`, `column_number`), `groups` (`status`, `accepted`, `rejected`, `rows`, `distinct_addresses`, `reasons` with `code`, `text`, `rows`, `examples` with `row`, `line`, `address`, `rows`, and all `row_numbers`), `summary` (`rows`, `blank_rows`, `distinct_addresses`, `differ_rows`, `rejected_by_all_rows`, `accepted_by_all_rows`, `exit_code`). `code` is `null` for an error message. With exit code 2, `groups` is empty and the three verdict counts are `null`. The JSON of positional addresses and `--file` does not change.
+- **`--rows PATH`**: one record per row in the groups, in file order: `row`, `line`, `address`, `accepted`, `rejected`, `reason` (all reasons, joined with `; `). UTF-8, every field quoted. The file is created exclusively (never overwritten) before the report is printed, removed again if writing fails, and not created with exit code 2. A cell gets a leading `'` if it starts with a tab, CR or LF, or if its first character after leading whitespace is `=`, `+`, `-`, `@`, one of their fullwidth forms, or `'` (so that removing one `'` always restores the value).
+
 ### JSON (`--json`)
 
 ```json
@@ -215,13 +231,14 @@ patterns among inputs checked differently:
 - `tests/test_libs.py`: run every validator on every case in `expected.json`, checking that `ok`, `normalized`, and `error` all match exactly. Resolve Node libraries from `tests/`; if `node` or a library is not found, skip with a reason; **when the `CI` environment variable is set, fail instead of skipping** (every library is installed on CI, so a skip means the search path is broken).
 - `tests/test_compare.py`: use synthetic data to test grouping, every note type (one matching and one non-matching example each), pattern statistics grouping, sorting, and example cap, and address formatting (leading/trailing whitespace, zero-width space, quotes, and backslashes).
 - `tests/test_cli.py`: exit codes 0, 1, 2, 3; verbatim comparison against the two text examples above (except the `checked by:` line); JSON structure; `--file -` reading from stdin (lines with leading/trailing whitespace must be preserved as-is); invalid `--libs` name and nonexistent `--file` both return 3; `--libs zod,pydantic` runs only those two; stdout is empty when `--install-js` fails.
+- `tests/test_csv_input.py`: row and line numbers for each CSV form, usage errors, counting, the `--rows` file, and the size and time limits for 10,000 rows.
 - CI and publish workflows are already set up (see above); all tests must pass in that environment with no skips.
 
 ## Agent skill
 
 `skills/email-twinread/SKILL.md` (in English), with `name` and `description` in frontmatter. Contents:
 - When to use: building signup, login, or invitation forms; frontend and backend use different email validators; switching validators or upgrading zod, pydantic, or Django; importing legacy member lists; investigating reports of "a valid address was rejected" or "passed frontend, failed on backend".
-- How to run: `uvx email-twinread '<address>'`; to compare JS validators, run `uvx email-twinread --install-js` once beforehand, or run inside a project directory that already has those libraries installed. Use `--libs` to compare only the two your project actually uses. Use `--file` for a list.
+- How to run: `uvx email-twinread '<address>'`; to compare JS validators, run `uvx email-twinread --install-js` once beforehand, or run inside a project directory that already has those libraries installed. Use `--libs` to compare only the two your project actually uses. Use `--file` for a list, `--csv` with `--column` for a CSV file.
 - How to read the results, pattern statistics, and exit codes.
 - Fix principles: use the same rules on frontend and backend, or treat the backend as authoritative and show backend error messages to the user; strip leading and trailing whitespace on both sides before validating; make an explicit decision on whether to accept internationalized addresses; use the normalized value to decide whether two addresses represent the same account; use domains like `example.com` for test accounts rather than `.test` (email-validator and pydantic reject it).
 

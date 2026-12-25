@@ -24,6 +24,7 @@ uvx email-twinread '<address>'
 - To include the JavaScript validators (validator, zod, yup, joi), either run the command from a project folder that already has those libraries installed (that copy is used first, so you test the versions the project ships), or run `uvx email-twinread --install-js` once to install pinned versions into a cache folder. Node.js must be on PATH. Missing ones are listed under `skipped:` with the reason.
 - Compare only what the project really uses: `--libs zod,pydantic` (names: `email-validator`, `pydantic`, `django`, `validator`, `zod`, `yup`, `joi`, `html5`).
 - A list: `--file members.txt` (one address per line) or `--file -` for stdin. Leading and trailing spaces in lines are kept on purpose.
+- A CSV file: `--csv members.csv --column email` (newer than 0.2.1) sums up the column and names the rows that are checked differently; add `--rows problems.csv` to write all of them to a new file. The output contains addresses from the list: mask them before posting it anywhere public.
 - `--json` for machine-readable output with every error message and normalized value. Read `libraries[].status` for skipped validators and `inputs[].accepted`, `inputs[].rejected`, `inputs[].errors`, `inputs[].normalized` and `inputs[].notes` for each address. There is no top-level `skipped` field.
 
 Quote addresses in the shell. To pass an invisible character, write its UTF-8 bytes in octal, which works in bash and zsh: `"$(printf 'user\342\200\213@example.com')"` (U+200B, zero-width space).
@@ -40,7 +41,7 @@ Quote addresses in the shell. To pass an invisible character, write its UTF-8 by
 - With two or more inputs, `patterns among inputs checked differently:` counts the differing addresses by which validators accepted them, most common first. Use it to see where a list's problems cluster (for example "12 accepted only by yup, html5").
 - Last line: `K of M inputs checked differently.`
 
-Exit codes: `0` all inputs got the same verdict everywhere, `1` at least one input differs, `2` fewer than two validators available (install Node libraries or widen `--libs`), `3` usage error (no addresses, unreadable `--file`, unknown `--libs` name, or `--install-js` failed).
+Exit codes: `0` all inputs got the same verdict everywhere, `1` at least one input differs, `2` fewer than two validators available (install Node libraries or widen `--libs`), `3` usage error (no addresses, unreadable `--file`, unknown `--libs` name, unreadable `--csv` file or column, existing `--rows` file, or `--install-js` failed).
 
 ## How to fix differences
 

@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `--csv PATH` with `--column NAME` checks one column of a CSV file and reports totals, groups and row numbers instead of every address. `--no-header` and `--delimiter CHAR` describe the file, and `--rows PATH` writes every row that some validator rejects to a new CSV file.
 - `line_break` note for a line break inside the address, which browsers remove (`us\ner@example.com`).
 - `long_address` note for addresses longer than 254 characters.
 - `hyphen_label` note for domain labels that start or end with a hyphen (`user@example-.com`).
