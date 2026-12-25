@@ -24,9 +24,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Attach the `reserved_domain` and `one_letter_tld` notes when a dot follows the top-level domain (`dev@myapp.test。`).
 - Attach the `ip_domain` note when a line break splits the IP address (`user@127.0.0.\n1`).
 - Say in the `line_break` note that validator.js accepts a line break in a quoted local part (`"a\nb"@example.com`).
+- Attach the `invisible` note, not `non_ascii`, for soft hyphens and text direction marks (`us\u00ader@example.com`), which no internationalized address needs.
 
 ### Added
 
+- `empty` note for an empty address, which yup accepts.
 - `line_break` note for a line break inside the address, which browsers remove (`us\ner@example.com`).
 - `long_address` note for addresses longer than 254 characters.
 - `hyphen_label` note for domain labels that start or end with a hyphen (`user@example-.com`).
