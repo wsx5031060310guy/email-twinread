@@ -568,3 +568,30 @@ def test_many_trailing_line_breaks_are_checked_in_linear_time(domain):
     elapsed = time.perf_counter() - start
     assert codes == ["whitespace"] + (["line_break"] if "\n" in domain else [])
     assert elapsed < 2  # milliseconds when linear, over 10 seconds when quadratic
+
+
+@pytest.mark.parametrize(
+    "address, codes",
+    [
+        ("", ["empty"]),
+        # only the whole string counts, not an empty part
+        (" ", ["whitespace"]),
+        ("@", ["no_dot_domain"]),
+        ("@example.com", []),
+        ("user@", ["no_dot_domain"]),
+        ('""@example.com', ["quoted_local"]),
+    ],
+)
+def test_empty_boundaries(address, codes):
+    assert note_codes(address) == codes
+
+
+@pytest.mark.parametrize(
+    "c",
+    ["\u00ad", "\u200e", "\u200f", "\u202a", "\u202b", "\u202c", "\u202d", "\u202e"]
+    + ["\u2066", "\u2067", "\u2068", "\u2069"],
+)
+def test_soft_hyphen_and_direction_marks_are_invisible(c):
+    assert note_codes(f"us{c}er@example.com") == ["invisible"]
+    assert note_codes(f"jos\u00e9{c}@example.com") == ["invisible", "non_ascii"]
+    assert note_codes(f'"a@{c}b"@example.com') == ["invisible", "quoted_local"]

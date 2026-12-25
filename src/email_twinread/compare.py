@@ -5,10 +5,15 @@ import unicodedata
 
 from .libs import LIBS, html5_sanitize
 
-INVISIBLE = {"​", "‌", "‍", "⁠", "﻿"}
+INVISIBLE = {
+    "\u200b", "\u200c", "\u200d", "\u2060", "\ufeff",  # zero-width characters
+    "\u00ad",  # soft hyphen
+    "\u200e", "\u200f", *map(chr, range(0x202A, 0x202F)), *map(chr, range(0x2066, 0x206A)),  # text direction marks
+}
 RESERVED_TLDS = {"arpa", "invalid", "local", "localhost", "onion", "test"}
 
 NOTES = {
+    "empty": "empty string: some validators leave this case to a separate required check, others reject it",
     "whitespace": "leading or trailing whitespace: some validators trim it before checking, others reject the address",
     "line_break": "line break inside the address: browsers remove it before checking, validator.js accepts it in a quoted local part, others reject the address",
     "display_name": 'display-name form "Name <address>": some validators extract the address, others reject the whole string',
@@ -87,6 +92,7 @@ def note_codes(s):
     plain = _strip_comments(s)
     address = _bare_address(plain)
     checks = [
+        ("empty", not s),
         ("whitespace", s != s.strip()),
         ("line_break", bool(_LINE_BREAK.search(s.strip()))),
         ("display_name", bool(_DISPLAY_NAME.search(plain))),

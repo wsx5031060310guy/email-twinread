@@ -567,6 +567,19 @@ def test_single_label_ip_and_outer_whitespace_addresses_are_explained(capsys):
         ("a@example.com.", [], []),
         ("a@example.com。", ["django", "validator"], ["non_ascii", "trailing_dot"]),
         ("dev@myapp.test。", ["django", "validator"], ["non_ascii", "trailing_dot", "reserved_domain"]),
+        # nothing before or after the "@", or nothing at all
+        ("", ["yup"], ["empty"]),
+        ("@", [], []),
+        ("@example.com", [], []),
+        ("user@", [], []),
+        ("jos\u00e9@", [], []),
+        # non-ASCII local parts (RFC 6531), alone and with a second "@"
+        ("\u7528\u6236@example.com", [*_PY[:2], "validator", "joi"], ["non_ascii"]),
+        ("jos\u00e9@@example.com", [], []),
+        ("jos\u00e9@b@example.com", [], []),
+        ('"\u7528@\u6236"@example.com', ["validator"], ["non_ascii", "quoted_local"]),
+        ("us\u00ader@example.com", ["validator", "joi"], ["invisible"]),
+        ("\u202auser@example.com", ["validator", "joi"], ["invisible"]),
     ],
 )
 def test_control_characters_at_signs_and_idn_with_real_validators(capsys, address, accepted, codes):
